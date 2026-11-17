@@ -111,6 +111,12 @@ Native multi agents support:
   storage units are not affected.
 - [FIXED] `WeightedRandomOpponent` without `rho_normalization` raised a `TypeError` at its first attack: the
   default normalization was an array of strings built from the line names. It is now an array of ones.
+- [ADDED] `grid2op.Opponent.LookaheadLineOpponent`: disconnects the attackable line whose simulated
+  disconnection (with `obs.get_simulator()`, on the grid state of the current observation) gives the highest
+  maximum usage rate. It uses the attack timing of `WeightedRandomOpponent` and no random number to choose the line.
+- [IMPROVED] `WeightedRandomOpponent` accepts `independent_timing=True` in `kwargs_opponent`: the attack times
+  are then drawn from a dedicated random generator, so opponents that only differ in how they choose the line
+  attack at the same steps of a seeded episode. The default (`False`) keeps the previous behaviour.
 
 [1.12.6] - 2026-10-13
 -----------------------
