@@ -112,8 +112,11 @@ Native multi agents support:
 - [FIXED] `WeightedRandomOpponent` without `rho_normalization` raised a `TypeError` at its first attack: the
   default normalization was an array of strings built from the line names. It is now an array of ones.
 - [ADDED] `grid2op.Opponent.LookaheadLineOpponent`: disconnects the attackable line whose simulated
-  disconnection (with `obs.get_simulator()`, on the grid state of the current observation) gives the highest
-  maximum usage rate. It uses the attack timing of `WeightedRandomOpponent` and no random number to choose the line.
+  disconnection (on the backend of `obs.get_simulator()`, set to the grid state of the current observation) gives
+  the highest maximum usage rate. It uses the attack timing of `WeightedRandomOpponent` and no random number to
+  choose the line. When the attacks cannot be simulated (for example in a `GymEnv` created without
+  `with_forecast=True`), it warns and attacks the most loaded connected attackable line. If the environment can
+  never build a simulator, it raises an `OpponentError` when the environment is created.
 - [IMPROVED] `WeightedRandomOpponent` accepts `independent_timing=True` in `kwargs_opponent`: the attack times
   are then drawn from a dedicated random generator, so opponents that only differ in how they choose the line
   attack at the same steps of a seeded episode. The default (`False`) keeps the previous behaviour.

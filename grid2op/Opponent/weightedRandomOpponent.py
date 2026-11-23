@@ -56,7 +56,7 @@ class WeightedRandomOpponent(BaseOpponent):
         lines_attacked=[],
         rho_normalization=[],
         attack_period=12 * 24,
-        independent_timing=False,
+        independent_timing: bool = False,
         **kwargs,
     ):
         """
@@ -181,15 +181,24 @@ class WeightedRandomOpponent(BaseOpponent):
         if not status.sum():
             return None, 0
 
-        attack = self._choose_attack(observation, status)
+        attack = self._choose_attack(observation, status, agent_action, env_action)
         if attack is None:
             return None, 0
         return attack, None
 
-    def _choose_attack(self, observation: "BaseObservation", status: np.ndarray) -> Optional["BaseAction"]:
+    def _choose_attack(self,
+                       observation: "BaseObservation",
+                       status: np.ndarray,
+                       agent_action: Optional["BaseAction"] = None,
+                       env_action: Optional["BaseAction"] = None) -> Optional["BaseAction"]:
         """
         Choose the attack among the connected attackable lines (`status` is ``True`` for them),
-        or return ``None`` to not attack. Here: sampled with probability proportional to the usage rate.
+        or return ``None`` to not attack. Here: sampled with probability proportional to the usage rate
+        divided by `rho_normalization`.
+
+        `agent_action` and `env_action` are the ones given to :func:`WeightedRandomOpponent.attack`
+        (the agent's action and the modification of the environment for the next step). They are not
+        used here, but subclasses can use them.
         """
         available_attacks = self._attacks[status]
         rho = observation.rho[self._lines_ids][status] / self._rho_normalization[status]
