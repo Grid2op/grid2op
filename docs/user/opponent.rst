@@ -196,6 +196,12 @@ Of course, in practice this 'oracle opponent' is really hard to find. So we deci
 "worst possible line to disconnect" for a given agent, with a heuristic. This lead to the different
 opponent present in grid2op today.
 
+:class:`LookaheadLineOpponent` is a simple version of this idea: when it attacks, it simulates the
+disconnection of each connected attackable line on the current grid state and disconnects the one whose
+disconnection gives the highest maximum usage rate (``rho``). It needs ``obs.get_simulator()``, so with a
+:class:`grid2op.gym_compat.GymEnv`, create it with ``with_forecast=True``. Otherwise it warns and attacks the
+most loaded connected attackable line.
+
 How to create an opponent in any environment
 ---------------------------------------------
 
