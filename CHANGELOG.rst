@@ -111,6 +111,10 @@ Native multi agents support:
   storage units are not affected.
 - [FIXED] `WeightedRandomOpponent` without `rho_normalization` raised a `TypeError` at its first attack: the
   default normalization was an array of strings built from the line names. It is now an array of ones.
+- [FIXED] modifying an action in place (property setters such as `act.redispatch`, `act.set_bus` or
+  `act.line_or_change_bus`, `act += other`, `act.remove_change()` or `act.remove_line_status_from_topo()`)
+  did not invalidate its cached vector, so a later `act.to_vect()` could return the vector of the action
+  before the change (the cached topological impact was stale as well). Only `act.update(...)` reset them.
 
 [1.12.6] - 2026-10-13
 -----------------------

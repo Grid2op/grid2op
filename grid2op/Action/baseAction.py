@@ -2164,6 +2164,7 @@ class BaseAction(GridObjects):
             
             
         """
+        self._reset_vect()
         if not check_cooldown:
             line_under_cooldown = np.full(self.n_line, fill_value=True, dtype=dt_bool)
             if obs is None:
@@ -2565,6 +2566,7 @@ class BaseAction(GridObjects):
             print(act1)
 
         """
+        self._reset_vect()
 
         # deal with injections
         self._aux_iadd_inj(other)
@@ -5022,6 +5024,8 @@ class BaseAction(GridObjects):
 
         will modify outer_vect[inner_vect]
         """
+        # the action is about to change: drop the cached vector and topological impact
+        self._reset_vect()
         if isinstance(values, tuple):
             # i provide a tuple: load_id, new_bus
             if len(values) != 2:
@@ -5790,6 +5794,8 @@ class BaseAction(GridObjects):
 
         will modify outer_vect[inner_vect]
         """
+        # the action is about to change: drop the cached vector and topological impact
+        self._reset_vect()
         if isinstance(values, bool):
             # to make it explicit, tuple modifications are deactivated
             raise AmbiguousAction(
@@ -6696,6 +6702,8 @@ class BaseAction(GridObjects):
 
         will modify outer_vect[inner_vect]
         """
+        # the action is about to change: drop the cached vector and topological impact
+        self._reset_vect()
         if isinstance(values, (bool, dt_bool)):
             raise AmbiguousAction(
                 f"Impossible to set {name_el} values with a single boolean."
@@ -7219,6 +7227,7 @@ class BaseAction(GridObjects):
                 'Impossible to modify the substation bus (with "set") with this action type.'
             )
         orig_ = self.sub_set_bus
+        self._reset_vect()
         try:
             self._aux_set_bus_sub(values)
             self._modif_set_bus = True
@@ -7380,6 +7389,7 @@ class BaseAction(GridObjects):
                 'Impossible to modify the substation bus (with "change") with this action type.'
             )
         orig_ = self.sub_change_bus
+        self._reset_vect()
         try:
             self._aux_change_bus_sub(values)
             self._modif_change_bus = True
@@ -7979,6 +7989,7 @@ class BaseAction(GridObjects):
         .. versionadded:: 1.10.2
         
         """
+        self._reset_vect()
         if self._private_change_bus_vect is not None and self._private_change_bus_vect.any():
             warnings.warn("This action modified the buses with `change_bus` ")
             self._private_change_bus_vect[:] = False
