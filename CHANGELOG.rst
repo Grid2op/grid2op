@@ -111,6 +111,9 @@ Native multi agents support:
   storage units are not affected.
 - [FIXED] `WeightedRandomOpponent` without `rho_normalization` raised a `TypeError` at its first attack: the
   default normalization was an array of strings built from the line names. It is now an array of ones.
+- [FIXED] `ScoreL2RPN2020` (and the scores built on it) reused the cached reference statistics computed with
+  another score function (`scores_func`), so the agent and the references were not scored with the same
+  function. The statistics are now recomputed when the score function differs from the one saved with them.
 
 [1.12.6] - 2026-10-13
 -----------------------
