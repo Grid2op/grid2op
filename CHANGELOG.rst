@@ -109,6 +109,9 @@ Native multi agents support:
   took it, without any pmax or ramp check: now the dispatch respects them and the episode ends with an
   `ImpossibleRedispatching` error if the generators cannot follow. Grids without redispatching data and without
   storage units are not affected.
+- [FIXED] `Multifolder.sample_next_chronics` (and `MultifolderWithCache`) after `set_filter`: the next chronic
+  was taken at the position given by the sampled chronic's id instead of its position among the kept chronics,
+  so a filter on chronics whose ids are not 0, 1, ... played the wrong chronics (possibly always the same one).
 - [FIXED] `WeightedRandomOpponent` without `rho_normalization` raised a `TypeError` at its first attack: the
   default normalization was an array of strings built from the line names. It is now an array of ones.
 
