@@ -75,6 +75,10 @@ class TestActionCacheReset(unittest.TestCase):
         act += self.env.action_space({"redispatch": [(0, 1.0)]})
         expected = self.env.action_space({"redispatch": [(0, 1.0)]}).to_vect()
         assert np.array_equal(act.to_vect(), expected, equal_nan=True)
+        act += self.env.action_space({"set_line_status": [(0, -1)]})
+        expected = self.env.action_space({"redispatch": [(0, 1.0)],
+                                          "set_line_status": [(0, -1)]}).to_vect()
+        assert np.array_equal(act.to_vect(), expected, equal_nan=True)
 
     def test_to_vect_after_remove_change(self):
         act = self.env.action_space({"change_bus": [0]})
