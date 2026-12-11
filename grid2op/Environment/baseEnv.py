@@ -2778,6 +2778,29 @@ class BaseEnv(GridObjects, RandomObject, ABC):
         if self._observation_space is not None:
             self._observation_space._set_protection_in_service_mask(new_in_service)
 
+    def _get_protections_in_service(self) -> Optional[np.ndarray]:
+        """operational status of the default protections (built from the parameters), ``None`` if they are all in
+        service or if the protections are custom ones (their configuration carries its own status)"""
+        if self._protection_is_custom or self._protection_config is None:
+            return None
+        if self._protection_config.in_service.all():
+            return None
+        return self._protection_config.in_service.copy()
+
+    def _apply_protections_in_service(self, in_service: Optional[np.ndarray]) -> None:
+        """apply the status given by :func:`BaseEnv._get_protections_in_service` of another environment to the
+        default protections of this one (ignored, with a warning, if the protections differ)"""
+        if in_service is None:
+            return
+        in_service = np.asarray(in_service, dtype=dt_bool)
+        if self._protection_is_custom or in_service.shape[0] != self._protection_config.n_prot:
+            warnings.warn("The operational status of the default protections is ignored: this environment "
+                          "does not have the same protections.")
+            return
+        self._set_protection_in_service_mask(in_service)
+        if self._observation_space is not None:
+            self._observation_space._set_protection_in_service_mask(in_service)
+
     def _get_custom_protections(self) -> Optional[ProtectionConfig]:
         """copy of the protections given by the user (``None`` if they are built from the parameters)"""
         if not self._protection_is_custom or self._protection_config is None:

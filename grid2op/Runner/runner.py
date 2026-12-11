@@ -376,6 +376,7 @@ class Runner(object):
         voltageControlerClass=ControlVoltageFromFile,
         thermal_limit_a=None,
         protections=None,
+        protections_in_service=None,
         max_iter=-1,
         other_rewards={},
         opponent_space_type=OpponentSpace,
@@ -464,6 +465,13 @@ class Runner(object):
         protections: :class:`grid2op.Environment.protection.ProtectionConfig`
             The overcurrent protections of the environment, if they are not built from the
             parameters (see :func:`grid2op.Environment.BaseEnv.set_protections`).
+
+            .. versionadded:: 1.12.7
+
+        protections_in_service: ``numpy.ndarray``, dtype: bool
+            The operational status of the default protections (built from the parameters), if some of them
+            are out of service (see :func:`grid2op.Environment.BaseEnv.set_protection_in_service`). Ignored with
+            custom protections, which carry their own status.
 
             .. versionadded:: 1.12.7
 
@@ -680,6 +688,7 @@ class Runner(object):
         self.verbose = verbose
         self.thermal_limit_a = thermal_limit_a
         self.protections = protections
+        self.protections_in_service = protections_in_service
 
         # controler for voltage
         if not issubclass(voltageControlerClass, ControlVoltageFromFile):
@@ -824,6 +833,8 @@ class Runner(object):
 
         if self.protections is not None:
             res.set_protections(self.protections)
+        else:
+            res._apply_protections_in_service(self.protections_in_service)
 
         if self.grid_layout is not None:
             res.attach_layout(self.grid_layout)
@@ -1296,6 +1307,7 @@ class Runner(object):
             "voltageControlerClass": self.voltageControlerClass,
             "thermal_limit_a": self.thermal_limit_a,
             "protections": self.protections,
+            "protections_in_service": self.protections_in_service,
             "max_iter": self.max_iter,
             "other_rewards": copy.deepcopy(self._other_rewards),
             "opponent_space_type": self._opponent_space_type,

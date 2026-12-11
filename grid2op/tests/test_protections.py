@@ -18,7 +18,7 @@ import numpy as np
 
 import grid2op
 from grid2op.Agent import DoNothingAgent
-from grid2op.Environment import MaskedEnvironment
+from grid2op.Environment import Environment, MaskedEnvironment
 from grid2op.Environment.protection import (Protection,
                                             ProtectionConfig,
                                             ProtectionState,
@@ -430,6 +430,47 @@ class TestProtectionEnv(_BaseProtectionEnv, unittest.TestCase):
             assert obs.line_status[self.line_id]
         obs, info = self._step()
         assert not obs.line_status[self.line_id]
+
+    def test_in_service_default_config_carried(self):
+        # the operational status of the default protections is carried to the runner, the forecast env and
+        # the environments built from env.get_kwargs(), which keep the default protections
+        mask = self.env.get_protection_config().line_id == self.line_id
+        self.env.set_protection_in_service(mask, False)
+        obs = self._reset()
+
+        runner = Runner(**self.env.get_params_for_runner(), agentClass=DoNothingAgent)
+        env_runner = runner.init_env()
+        try:
+            assert not env_runner._protection_is_custom
+            assert np.array_equal(env_runner.get_protection_config().in_service, ~mask)
+        finally:
+            env_runner.close()
+
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore")
+            env_kwargs = Environment(**self.env.get_kwargs())
+        try:
+            assert not env_kwargs._protection_is_custom
+            assert np.array_equal(env_kwargs.get_protection_config().in_service, ~mask)
+        finally:
+            env_kwargs.close()
+
+        for_env = obs.get_forecast_env()
+        try:
+            assert not for_env._protection_is_custom
+            assert np.array_equal(for_env.get_protection_config().in_service, ~mask)
+        finally:
+            for_env.close()
+
+        # and back in service
+        self.env.set_protection_in_service(mask, True)
+        obs = self._reset()
+        for_env = obs.get_forecast_env()
+        try:
+            assert for_env.get_protection_config().in_service.all()
+        finally:
+            for_env.close()
+        assert self.env.get_params_for_runner()["protections_in_service"] is None
 
     def test_no_overflow_disconnection(self):
         params = self.env.parameters

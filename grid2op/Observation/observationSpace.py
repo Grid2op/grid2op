@@ -415,6 +415,8 @@ class ObservationSpace(SerializableObservationSpace):
             # the dict can be shared with copies of this observation space
             self._real_env_kwargs = dict(self._real_env_kwargs)
             self._real_env_kwargs["protections"] = config.copy() if config is not None else None
+            # a custom configuration carries its own status, the default one starts with all in service
+            self._real_env_kwargs["protections_in_service"] = None
 
     def _set_protection_in_service_mask(self, in_service):
         """
@@ -428,8 +430,15 @@ class ObservationSpace(SerializableObservationSpace):
         if self.obs_env is not None and self.obs_env.is_valid():
             if self.obs_env._protection_config.n_prot == in_service.shape[0]:
                 self.obs_env._set_protection_in_service_mask(in_service)
-        protections = self._real_env_kwargs.get("protections") if self._real_env_kwargs else None
-        if protections is not None and protections.n_prot == in_service.shape[0]:
+        if not self._real_env_kwargs:
+            return
+        protections = self._real_env_kwargs.get("protections")
+        if protections is None:
+            # default protections (built from the parameters): only their status is carried
+            # the dict can be shared with copies of this observation space
+            self._real_env_kwargs = dict(self._real_env_kwargs)
+            self._real_env_kwargs["protections_in_service"] = None if in_service.all() else in_service.copy()
+        elif protections.n_prot == in_service.shape[0]:
             protections = protections.copy()
             protections.in_service[:] = in_service
             # the dict can be shared with copies of this observation space

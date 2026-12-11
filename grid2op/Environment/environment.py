@@ -122,6 +122,7 @@ class Environment(BaseEnv):
         observation_bk_kwargs=None,
         highres_sim_counter=None,
         protections=None,
+        protections_in_service=None,
         _update_obs_after_reward=True,
         _init_obs=None,
         _raw_backend_class=None,
@@ -234,6 +235,8 @@ class Environment(BaseEnv):
         )
         if protections is not None:
             self.set_protections(protections)
+        # operational status of the default protections (when they are not custom ones)
+        self._apply_protections_in_service(protections_in_service)
         
     def _init_backend(
         self,
@@ -1641,6 +1644,7 @@ class Environment(BaseEnv):
         res["tol_poly"] = self._tol_poly
         res["thermal_limit_a"] = self._thermal_limit_a
         res["protections"] = self._get_custom_protections()
+        res["protections_in_service"] = self._get_protections_in_service()
         res["voltagecontrolerClass"] = self._voltagecontrolerClass
         res["other_rewards"] = {k: v.rewardClass for k, v in self.other_rewards.items()}
         res["name"] = self.name
@@ -2266,6 +2270,7 @@ class Environment(BaseEnv):
         res["gridStateclass_kwargs"] = dict_
         res["thermal_limit_a"] = self._thermal_limit_a
         res["protections"] = self._get_custom_protections()
+        res["protections_in_service"] = self._get_protections_in_service()
         res["voltageControlerClass"] = self._voltagecontrolerClass
         res["other_rewards"] = {k: v.rewardClass for k, v in self.other_rewards.items()}
         res["grid_layout"] = self.grid_layout
