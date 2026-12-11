@@ -141,6 +141,23 @@ class TestProtectionConfig(unittest.TestCase):
         with self.assertRaises(EnvError):
             cfg.get_ids(6)
 
+    def test_get_ids_mask_not_numpy(self):
+        # a boolean mask given as a list (or a tuple) is a mask, not a list of ids 0 / 1
+        cfg = legacy_from_parameters(Parameters(), np.array([100., 200., 300.]))
+        mask = [False, False, False, False, True, False]
+        assert np.array_equal(cfg.get_ids(mask), [4])
+        assert np.array_equal(cfg.get_ids(tuple(mask)), [4])
+        assert np.array_equal(cfg.get_ids([]), np.zeros(0, dtype=int))
+        with self.assertRaises(EnvError):
+            cfg.get_ids([True, False])
+        with self.assertRaises(EnvError):
+            cfg.get_ids(True)
+        with self.assertRaises(EnvError):
+            cfg.get_ids([True, 3])
+        # numpy integers and names are still ids
+        assert np.array_equal(cfg.get_ids(np.array([1, 0])), [1, 0])
+        assert np.array_equal(cfg.get_ids(["l2_soft", np.int32(1)]), [5, 1])
+
     def test_legacy_from_parameters(self):
         th = np.array([100., 200., 400.])
         params = Parameters()

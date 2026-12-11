@@ -328,9 +328,18 @@ class ProtectionConfig:
                           name=np.concatenate((self.name, other.name)))
 
     def get_ids(self, protections: Union[int, str, Sequence[Union[int, str]], np.ndarray]) -> np.ndarray:
-        """Convert protection ids, names or a boolean mask into an array of protection ids."""
+        """Convert protection ids, names or a boolean mask (numpy array, list or tuple of booleans of size
+        the number of protections) into an array of protection ids."""
+        if isinstance(protections, (bool, np.bool_)):
+            raise EnvError("A boolean is not a protection id: give a boolean mask (one element per protection), "
+                           "ids or names")
         if isinstance(protections, (int, np.integer, str)):
             protections = [protections]
+        if not isinstance(protections, np.ndarray):
+            protections = list(protections)
+            if protections and all(isinstance(el, (bool, np.bool_)) for el in protections):
+                # a mask given as a list or a tuple
+                protections = np.array(protections, dtype=dt_bool)
         if isinstance(protections, np.ndarray) and protections.dtype == np.bool_:
             if protections.shape[0] != self.n_prot:
                 raise EnvError(f"A mask of protections should have {self.n_prot} elements, "
@@ -339,6 +348,8 @@ class ProtectionConfig:
         protections = list(protections)
         res = np.empty(len(protections), dtype=dt_int)
         for i, el in enumerate(protections):
+            if isinstance(el, (bool, np.bool_)):
+                raise EnvError("A list of protections cannot mix booleans with ids or names")
             if isinstance(el, (str, np.str_)):
                 ids = np.flatnonzero(self.name == el)
                 if ids.shape[0] != 1:
