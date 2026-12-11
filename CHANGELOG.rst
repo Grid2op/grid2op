@@ -123,6 +123,8 @@ Native multi agents support:
 - [FIXED] comparing two actions (`act_1 == act_2`) ignored a difference in the bus of the shunts
   (`"shunt_bus"` or `"set_bus"` in the `"shunt"` dictionary, or the new `shunt_bus` property): such
   actions were considered equal
+- [FIXED] `WeightedRandomOpponent` without `rho_normalization` raised a `TypeError` at its first attack: the
+  default normalization was an array of strings built from the line names. It is now an array of ones.
 
 [1.12.6] - 2026-10-13
 -----------------------
