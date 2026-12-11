@@ -565,6 +565,16 @@ class EpisodeStatistics(object):
                 )
 
     @staticmethod
+    def _get_score_class_metadata(scores_func) -> Dict[str, str]:
+        """the entries describing the score function(s) that :func:`EpisodeStatistics.compute`
+        saves in the metadata"""
+        if scores_func is None:
+            return {}
+        if isinstance(scores_func, dict):
+            return {f"score_class_{nm}": f"{score_fun}" for nm, score_fun in scores_func.items()}
+        return {"score_class": f"{scores_func}"}
+
+    @staticmethod
     def _check_if_base_reward(stuff):
         if isinstance(stuff, type):
             return issubclass(stuff, BaseReward)
@@ -744,7 +754,6 @@ class EpisodeStatistics(object):
 
         if scores_func is not None:
             if EpisodeStatistics._check_if_base_reward(scores_func):
-                dict_metadata["score_class"] = f"{scores_func}"
                 score_names = [self.SCORES]
             elif isinstance(scores_func, dict):
                 score_names = []
@@ -759,12 +768,12 @@ class EpisodeStatistics(object):
                             f'Score name "{nm}" contains invalid characters. '
                             f'Score names must match "{EpisodeStatistics.REGEX_SPLIT}".'
                         )
-                    dict_metadata[f"score_class_{nm}"] = f"{score_fun}"
                     score_names.append(f"{nm}_{self.SCORES}")
             else:
                 raise Grid2OpException(
                     "score_func should be either a dictionary or an instance of BaseReward"
                 )
+            dict_metadata.update(EpisodeStatistics._get_score_class_metadata(scores_func))
 
         self.run_env(
             env=self.env,
