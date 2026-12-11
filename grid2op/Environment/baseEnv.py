@@ -2769,8 +2769,13 @@ class BaseEnv(GridObjects, RandomObject, ABC):
 
         A protection out of service never trips and its counter is frozen. When it is put
         back in service its counter restarts from 0. This does not change the definition
-        of the protections (and works also for the default protections: protections
-        ``2 * i`` and ``2 * i + 1`` are the ones of powerline ``i``).
+        of the protections, and works also for the default protections (see
+        :func:`grid2op.Environment.protection.legacy_from_parameters`). Their positions depend on the parameters:
+        protections ``2 * i`` and ``2 * i + 1`` are the ones of powerline ``i`` when
+        :attr:`grid2op.Parameters.Parameters.NB_TIMESTEP_OVERFLOW_ALLOWED` is above 0, protection ``i`` when it
+        is 0. Their names (``"l{i}_soft"`` and ``"l{i}_hard"``, the latter only when
+        ``NB_TIMESTEP_OVERFLOW_ALLOWED`` is above 0) or a mask such as
+        ``env.get_protection_config().line_id == i`` do not depend on it.
 
         .. versionadded:: 1.12.7
 

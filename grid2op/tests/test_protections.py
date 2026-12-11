@@ -489,6 +489,28 @@ class TestProtectionEnv(_BaseProtectionEnv, unittest.TestCase):
             for_env.close()
         assert self.env.get_params_for_runner()["protections_in_service"] is None
 
+    def test_in_service_default_config_ids(self):
+        # positions and names of the default protections of a powerline, as documented in
+        # BaseEnv.set_protection_in_service, with and without delayed protection
+        n_line = type(self.env).n_line
+        for nb_ts, ids in [(2, [2 * self.line_id, 2 * self.line_id + 1]), (0, [self.line_id])]:
+            params = self.env.parameters
+            params.NB_TIMESTEP_OVERFLOW_ALLOWED = nb_ts
+            self.env.change_parameters(params)
+            self._reset()
+            cfg = self.env.get_protection_config()
+            assert cfg.n_prot == len(ids) * n_line
+            assert np.array_equal(np.flatnonzero(cfg.line_id == self.line_id), ids)
+            names = [f"l{self.line_id}_soft"] + ([f"l{self.line_id}_hard"] if nb_ts else [])
+            assert sorted(cfg.get_ids(names)) == ids
+            self.env.set_protection_in_service(names, False)
+            assert np.array_equal(np.flatnonzero(~self.env.get_protection_config().in_service), ids)
+            # the overloaded powerline is never disconnected
+            for _ in range(4):
+                obs, info = self._step()
+                assert obs.line_status[self.line_id]
+            self.env.set_protection_in_service(names, True)
+
     def test_no_overflow_disconnection(self):
         params = self.env.parameters
         params.NO_OVERFLOW_DISCONNECTION = True
