@@ -397,6 +397,40 @@ class TestL2RPNSCORE(HelperTests, unittest.TestCase):
                     )
                 )
 
+    def test_modif_scores_func(self):
+        """
+        test that the statistics are recomputed when the score function changes: the reference runs
+        computed with one score function must not be used to score with another one
+        """
+        class DoubleLossScore(L2RPNSandBoxScore):
+            def __init__(self, logger=None):
+                super().__init__(alpha_loss=2.0, logger=logger)
+
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore")
+            with grid2op.make("rte_case5_example", test=True, _add_to_name=type(self).__name__) as env:
+                scores = ScoreL2RPN2020(env, nb_scenario=2, verbose=0, max_step=5)
+                try:
+                    assert scores._recomputed_dn
+                    assert scores._recomputed_no_ov_rp
+
+                    scores2 = ScoreL2RPN2020(env, nb_scenario=2, verbose=0, max_step=5,
+                                             scores_func=DoubleLossScore)
+                    assert scores2._recomputed_dn
+                    assert scores2._recomputed_no_ov_rp
+                    my_scores, *_ = scores2.get(DoNothingAgent(env.action_space))
+                    assert (
+                        np.max(np.abs(my_scores)) <= self.tol_one
+                    ), "do nothing should score 0 with the new score function"
+
+                    # same score function: the statistics are reused
+                    scores3 = ScoreL2RPN2020(env, nb_scenario=2, verbose=0, max_step=5,
+                                             scores_func=DoubleLossScore)
+                    assert not scores3._recomputed_dn
+                    assert not scores3._recomputed_no_ov_rp
+                finally:
+                    scores.clear_all()
+
     def test_reco_noov_80(self):
         """test that do nothing has a score of 80.0 if it is run with "no overflow disconnection" """
         with warnings.catch_warnings():
