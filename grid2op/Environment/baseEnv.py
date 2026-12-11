@@ -2705,6 +2705,10 @@ class BaseEnv(GridObjects, RandomObject, ABC):
         If the protections were the default ones, they become a custom configuration
         (they no longer follow the parameters, see :func:`BaseEnv.set_protections`).
 
+        The protection is also added to the protections used by `obs.simulate` and `obs.get_forecast_env`. If
+        they were the default ones, they stay built from the forecast parameters (see
+        :func:`grid2op.Observation.BaseObservation.change_forecast_parameters`), frozen at their current value.
+
         .. versionadded:: 1.12.7
 
         Parameters
@@ -2741,14 +2745,22 @@ class BaseEnv(GridObjects, RandomObject, ABC):
         else:
             new_prot = Protection(line_id=int(line_id), side=side, limit=float(limit),
                                   delay=int(delay), in_service=bool(in_service), name=str(name))
-        new_cfg = self._protection_config.concatenate(
-            ProtectionConfig.from_protections([new_prot], n_line=cls.n_line))
-        counters = self._protection_state.counter
-        self._set_protection_config(new_cfg)
-        self._protection_state.counter[:-1] = counters
+        added = ProtectionConfig.from_protections([new_prot], n_line=cls.n_line)
+        new_cfg = self._add_protection_config(added)
         if self._observation_space is not None:
-            self._observation_space._set_protections(new_cfg)
+            # `simulate` and the forecast env add it to their own protections (built from the forecast
+            # parameters if they are the default ones)
+            self._observation_space._add_protections(added)
         return new_cfg.n_prot - 1
+
+    def _add_protection_config(self, added: ProtectionConfig) -> ProtectionConfig:
+        """Append some protections to the current ones, which become a custom configuration. The counters of the
+        existing protections are kept, the new ones start at 0. Does not propagate to the observation space."""
+        counters = self._protection_state.counter
+        new_cfg = self._protection_config.concatenate(added)
+        self._set_protection_config(new_cfg)
+        self._protection_state.counter[:counters.shape[0]] = counters
+        return new_cfg
 
     def set_protection_in_service(self,
                                   protections: Union[int, str, List[Union[int, str]], np.ndarray],

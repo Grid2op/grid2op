@@ -526,6 +526,37 @@ class TestProtectionEnv(_BaseProtectionEnv, unittest.TestCase):
         with self.assertRaises(EnvError):
             self.env.add_protection(self.line_id, "or", 1.5 * self.th_line, 2)
 
+    def test_add_protection_keeps_forecast_parameters(self):
+        # `simulate` and the forecast env use the default protections built from the forecast parameters, adding a
+        # protection to the default ones of the environment adds it to theirs
+        n_line = type(self.env).n_line
+        params = self.env.parameters
+        params.NB_TIMESTEP_OVERFLOW_ALLOWED = 0  # one protection per powerline, instantaneous
+        self.env.change_forecast_parameters(params)
+        obs = self._reset()
+        assert self.env.get_protection_config().n_prot == 2 * n_line
+        assert obs._obs_env._protection_config.n_prot == n_line
+
+        new_prot = Protection(0, "ex", 1000., 1)
+        self.env.add_protection(0, "ex", 1000., 1)
+        sim_cfg = obs._obs_env._protection_config
+        assert sim_cfg.n_prot == n_line + 1
+        assert (sim_cfg.delay[:n_line] == 0).all()
+        assert sim_cfg.to_protections()[-1] == new_prot
+
+        obs = self._reset()
+        sim_obs, *_ = obs.simulate(self.env.action_space())
+        # the default protection of the overloaded powerline is instantaneous with the forecast parameters
+        assert not sim_obs.line_status[self.line_id]
+        for_env = obs.get_forecast_env()
+        try:
+            for_cfg = for_env.get_protection_config()
+            assert for_cfg.n_prot == n_line + 1
+            assert (for_cfg.delay[:n_line] == 0).all()
+            assert for_cfg.to_protections()[-1] == new_prot
+        finally:
+            for_env.close()
+
     def test_copy(self):
         cfg = [self._prot(1.1, 2, name="p"),
                Protection(15, "ex", 3. * self.th_lim[15], 0, name="q")]

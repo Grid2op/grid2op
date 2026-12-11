@@ -164,6 +164,12 @@ class ObservationSpace(SerializableObservationSpace):
             del self._real_env_kwargs["observation_bk_class"]
         if "observation_bk_kwargs" in self._real_env_kwargs:
             del self._real_env_kwargs["observation_bk_kwargs"]
+
+        # the forecast env uses the same protections as `simulate` (the default ones are built from the forecast
+        # parameters, not from the parameters of the environment)
+        if self.obs_env is not None and self.obs_env.is_valid():
+            self._real_env_kwargs["protections"] = self.obs_env._get_custom_protections()
+            self._real_env_kwargs["protections_in_service"] = self.obs_env._get_protections_in_service()
         
     def _create_obs_env(self, env, observationClass):
         if self._ObsEnv_class is None:
@@ -416,6 +422,37 @@ class ObservationSpace(SerializableObservationSpace):
             self._real_env_kwargs = dict(self._real_env_kwargs)
             self._real_env_kwargs["protections"] = config.copy() if config is not None else None
             # a custom configuration carries its own status, the default one starts with all in service
+            self._real_env_kwargs["protections_in_service"] = None
+
+    def _add_protections(self, added):
+        """
+        INTERNAL
+
+        .. warning:: /!\\\\ Internal, do not use unless you know what you are doing /!\\\\
+
+        Append some protections to the ones of the "simulate" environment and of the "forecast env". When these
+        are the default ones, they are built from the forecast parameters (not from the parameters of the
+        environment): the protections are added to them.
+        """
+        from grid2op.Environment.protection import legacy_from_parameters
+        if self.obs_env is not None and self.obs_env.is_valid():
+            self.obs_env._add_protection_config(added)
+        if self._real_env_kwargs:
+            if self.obs_env is not None and self.obs_env.is_valid():
+                # same protections as `simulate`
+                protections = self.obs_env._get_custom_protections()
+            else:
+                protections = self._real_env_kwargs.get("protections")
+                if protections is None:
+                    # default protections of the forecast env, built from the forecast parameters
+                    protections = legacy_from_parameters(
+                        self._simulate_parameters,
+                        self._real_env_kwargs["thermal_limit_a"],
+                        in_service=self._real_env_kwargs.get("protections_in_service"))
+                protections = protections.concatenate(added)
+            # the dict can be shared with copies of this observation space
+            self._real_env_kwargs = dict(self._real_env_kwargs)
+            self._real_env_kwargs["protections"] = protections
             self._real_env_kwargs["protections_in_service"] = None
 
     def _set_protection_in_service_mask(self, in_service):
