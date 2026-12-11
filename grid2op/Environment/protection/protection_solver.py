@@ -122,6 +122,24 @@ def compute_rho(config: ProtectionConfig,
     return rho_or.astype(dt_float), rho_ex.astype(dt_float)
 
 
+def rho_from_reference_limits(a_or: np.ndarray,
+                              a_ex: np.ndarray,
+                              ref_limit_or: np.ndarray,
+                              ref_limit_ex: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Relative loading of both sides of each powerline given the limits of their reference protections
+    (``inf`` on a side without protection, which gives a relative loading of 0 on this side).
+
+    Returns
+    -------
+    rho_or, rho_ex, rho: ``numpy.ndarray``, dtype: float, shape (n_line,)
+        `rho` is the maximum of `rho_or` and `rho_ex`
+    """
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rho_or = np.divide(a_or, ref_limit_or).astype(dt_float)
+        rho_ex = np.divide(a_ex, ref_limit_ex).astype(dt_float)
+    return rho_or, rho_ex, np.maximum(rho_or, rho_ex)
+
+
 def steps_before_trip(config: ProtectionConfig, counter: np.ndarray) -> np.ndarray:
     """For each protection, the number of steps before it trips if its current stays above its
     threshold: ``delay + 1 - counter``. It is :data:`NO_TRIP` (-1) for the protections that are not

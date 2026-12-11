@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Optional, Sequence, Tuple
 
 import numpy as np
 
+from grid2op.Environment.protection.protection_solver import rho_from_reference_limits
 from grid2op.Exceptions import Grid2OpException, OpponentError
 from grid2op.Opponent.weightedRandomOpponent import WeightedRandomOpponent
 
@@ -205,7 +206,12 @@ class LookaheadLineOpponent(WeightedRandomOpponent):
         converged, _ = backend.runpf(is_dc=is_dc)
         if not converged:
             return None
-        return np.asarray(backend.get_relative_flow(), dtype=float)
+        # usage rates relative to the limits of the protections of the environment (kept in the observation),
+        # not to the limits the backend read in its grid file
+        ref_limit_or, ref_limit_ex = observation._get_reference_limits()
+        *_, rho = rho_from_reference_limits(backend.get_line_flow(), backend.get_line_flow_ex(),
+                                            ref_limit_or, ref_limit_ex)
+        return np.asarray(rho, dtype=float)
 
     def _simulated_scores(self, observation: "BaseObservation", status: np.ndarray) -> Optional[np.ndarray]:
         """

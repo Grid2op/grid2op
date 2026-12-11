@@ -4636,18 +4636,27 @@ class BaseObservation(GridObjects):
         self.time_before_protection_trip_ex[:] = red["trip_ex"]
         self.time_before_protection_trip[:] = combine_trip(red["trip_or"], red["trip_ex"])
 
+    def _get_reference_limits(self) -> Tuple[np.ndarray, np.ndarray]:
+        """limits (in A) of the reference protections of the "or" and "ex" sides of each powerline (``inf`` on a
+        side without protection). If the observation holds no information about the protections (for example
+        one built from a vector) they are the thermal limits, on the "or" side only."""
+        if self._ref_limit_or is None:
+            return self._thermal_limit, np.full(type(self).n_line, np.inf, dtype=dt_float)
+        return self._ref_limit_or, self._ref_limit_ex
+
     def _update_rho(self, backend: "grid2op.Backend.Backend") -> None:
         """compute rho_or, rho_ex and rho (the maximum of both) from the currents (`a_or` and `a_ex`
         must be up to date) and the limits of the reference protections"""
+        from grid2op.Environment.protection.protection_solver import rho_from_reference_limits
         if self._ref_limit_or is None:
             # no information about the protections: historical rho (given by the backend)
             self.rho_or[:] = backend.get_relative_flow()
             self.rho_ex[:] = 0.
-        else:
-            with np.errstate(divide="ignore", invalid="ignore"):
-                self.rho_or[:] = np.divide(self.a_or, self._ref_limit_or)
-                self.rho_ex[:] = np.divide(self.a_ex, self._ref_limit_ex)
-        self.rho[:] = np.maximum(self.rho_or, self.rho_ex)
+            self.rho[:] = self.rho_or
+            return
+        self.rho_or[:], self.rho_ex[:], self.rho[:] = rho_from_reference_limits(self.a_or, self.a_ex,
+                                                                                 self._ref_limit_or,
+                                                                                 self._ref_limit_ex)
 
     def _update_internal_env_params(self, env: "grid2op.Environment.BaseEnv"):
         # this is only done if the env supports forecast
