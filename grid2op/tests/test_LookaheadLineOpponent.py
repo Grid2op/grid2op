@@ -16,6 +16,8 @@ import grid2op
 from grid2op.Action import PlayableAction, PowerlineSetAction
 from grid2op.Agent import RecoPowerlineAgent
 from grid2op.Backend import PandaPowerBackend
+from grid2op.Environment.protection import Protection
+from grid2op.Environment.protection.protection_solver import rho_from_reference_limits
 from grid2op.Exceptions import OpponentError
 from grid2op.Parameters import Parameters
 from grid2op.Opponent import BaseActionBudget, LookaheadLineOpponent, WeightedRandomOpponent
@@ -30,6 +32,14 @@ LINES_ATTACKED = ["0_1_0", "0_4_1", "1_2_2", "1_3_3", "1_4_4", "3_4_6", "5_10_7"
 LINE_IDS_CASE14 = [0, 1, 2, 3, 4, 6, 7, 10]  # their ids in l2rpn_case14_sandbox
 ATTACK_PERIOD = 12
 ATTACK_DURATION = 6
+
+
+
+def _env_rho(backend, obs):
+    """usage rates of the state of `backend` relative to the limits of the protections of the environment
+    (stored in `obs`), not to the limits the backend read in its grid file"""
+    return rho_from_reference_limits(backend.get_line_flow(), backend.get_line_flow_ex(),
+                                      *obs._get_reference_limits())[2]
 
 
 class _NoCopyBackend(PandaPowerBackend):
@@ -431,12 +441,36 @@ class TestLookaheadChoice(unittest.TestCase):
             try:
                 backend._disconnect_line(l_id)
                 converged, _ = backend.runpf()
-                score = float(np.max(backend.get_relative_flow())) if converged else np.inf
+                score = float(np.max(_env_rho(backend, obs))) if converged else np.inf
             finally:
                 backend.close()
             if best is None or score > best_score:
                 best, best_score = l_id, score
         return best
+
+    def test_rho_uses_the_limits_of_the_environment(self):
+        # the usage rates are relative to the limits of the protections of the environment (here built from the
+        # thermal limits of its config.py), not to the limits the backend read in its grid file
+        self.assertFalse(np.allclose(self.env.backend.get_thermal_limit(), self.env.get_thermal_limit()))
+        opp = self._opponent()
+        simulator = self.obs.get_simulator()
+        self.addCleanup(simulator.close)
+        rho = opp._rho_after(simulator.backend, self.obs, None)
+        self.assertLess(np.abs(rho - self.obs.rho).max(), 1e-5)
+
+        # same with custom protections, one of them on the "ex" side
+        th = self.env.get_thermal_limit()
+        l_ex = self.line_ids[0]
+        protections = [Protection(line_id=l_id, side="or", limit=float(1.5 * th[l_id]), delay=2)
+                       for l_id in range(type(self.env).n_line)]
+        protections.append(Protection(line_id=l_ex, side="ex", limit=float(0.5 * th[l_ex]), delay=2))
+        self.env.set_protections(protections)
+        obs = self.env.reset(seed=0, options={"time serie id": 0})
+        self.assertGreater(obs.rho_ex[l_ex], obs.rho_or[l_ex])
+        simulator = obs.get_simulator()
+        self.addCleanup(simulator.close)
+        rho = opp._rho_after(simulator.backend, obs, None)
+        self.assertLess(np.abs(rho - obs.rho).max(), 1e-5)
 
     def test_picks_the_line_with_the_highest_simulated_rho(self):
         opp = self._opponent()
@@ -640,7 +674,7 @@ class TestLookaheadChoice(unittest.TestCase):
                             converged, _ = expected.runpf()
                             self.assertEqual(rho is None, not converged, case)
                             if converged:
-                                self.assertLess(np.abs(rho - expected.get_relative_flow()).max(), 1e-5,
+                                self.assertLess(np.abs(rho - _env_rho(expected, obs)).max(), 1e-5,
                                                 f"{backend_class.__name__} {case} line {l_id}")
                         finally:
                             expected.close()
@@ -695,7 +729,7 @@ class TestLookaheadChoice(unittest.TestCase):
                     try:
                         expected._disconnect_line(int(l_id))
                         converged, _ = expected.runpf(is_dc=True)
-                        value = float(np.max(expected.get_relative_flow())) if converged else np.inf
+                        value = float(np.max(_env_rho(expected, obs))) if converged else np.inf
                         self.assertAlmostEqual(scores[position], value, delta=1e-5,
                                                msg=f"{backend_class.__name__} line {l_id}")
                     finally:
