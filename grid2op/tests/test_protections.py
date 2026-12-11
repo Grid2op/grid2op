@@ -693,6 +693,28 @@ class TestProtectionEnv(_BaseProtectionEnv, unittest.TestCase):
 
 class TestProtectionObservation(_BaseProtectionEnv, unittest.TestCase):
     """rho_or, rho_ex, per side counters and time before a trip"""
+    def test_thermal_limit_unprotected_line(self):
+        # a powerline without any protection has an infinite limit for the environment, but a large finite
+        # placeholder in the observation (its thermal limit is part of its vector and of the gym spaces)
+        self.env.set_protections([self._prot(1.1, 1)])
+        obs = self._reset()
+        cls = type(obs)
+        others = np.arange(cls.n_line) != self.line_id
+        assert np.isinf(self.env.get_thermal_limit()[others]).all()
+        assert np.isfinite(self.env._thermal_limit_a).all()
+        for obs_ in [obs, self._step()[0], obs.simulate(self.env.action_space())[0]]:
+            assert np.isfinite(obs_.thermal_limit).all()
+            assert np.isclose(obs_.thermal_limit[self.line_id], 1.1 * self.th_line)
+            assert (obs_.thermal_limit[others] == cls.UNPROTECTED_LINE_THERMAL_LIMIT).all()
+            assert np.isfinite(obs_.to_vect()).all()
+            assert (obs_.rho[others] == 0.).all()
+        try:
+            from grid2op.gym_compat import BoxGymObsSpace
+        except ImportError:
+            return
+        gym_space = BoxGymObsSpace(self.env.observation_space, attr_to_keep=["thermal_limit", "rho"])
+        assert np.isfinite(gym_space.to_gym(obs)).all()
+
     def test_rho_legacy(self):
         obs = self._reset()
         th = self.env.get_thermal_limit()

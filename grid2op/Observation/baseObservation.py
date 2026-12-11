@@ -678,6 +678,14 @@ class BaseObservation(GridObjects):
         "timestep_protection_engaged",
     ]
 
+    #: Value of :attr:`BaseObservation.thermal_limit` (in A) for a powerline without any protection: its limit
+    #: is infinite for the environment (see :func:`grid2op.Environment.BaseEnv.get_thermal_limit`) but the
+    #: thermal limit is part of the vector representation of the observation and of its gym spaces, which need
+    #: finite values. It is far above the current a powerline can carry.
+    #:
+    #: .. versionadded:: 1.12.7
+    UNPROTECTED_LINE_THERMAL_LIMIT = dt_float(1e6)
+
     attr_list_vect = None
     # value to assess if two observations are equal
     _tol_equal = 1e-3
@@ -1824,7 +1832,7 @@ class BaseObservation(GridObjects):
             self.day_of_week = dt_int(env.time_stamp.weekday())
 
         if env is not None:
-            self._thermal_limit[:] = env.get_thermal_limit()
+            self._update_thermal_limit(env)
         else:
             self._thermal_limit[:] = 0. 
         
@@ -4506,6 +4514,12 @@ class BaseObservation(GridObjects):
             :func:`grid2op.Environment.BaseEnv.get_thermal_limit`). With the legacy protections it is the thermal
             limit, as before.
 
+        .. versionchanged:: 1.12.7
+            For a powerline without any protection (possible only with custom protections) it is
+            :attr:`BaseObservation.UNPROTECTED_LINE_THERMAL_LIMIT`, a large finite value, whereas
+            :func:`grid2op.Environment.BaseEnv.get_thermal_limit` gives ``inf``: the thermal limit is part of the
+            vector representation of the observation and of its gym spaces.
+
         Examples
         --------
         .. code-block:: python
@@ -4636,12 +4650,22 @@ class BaseObservation(GridObjects):
         self.time_before_protection_trip_ex[:] = red["trip_ex"]
         self.time_before_protection_trip[:] = combine_trip(red["trip_or"], red["trip_ex"])
 
+    def _update_thermal_limit(self, env: "grid2op.Environment.BaseEnv") -> None:
+        """thermal limits of the environment, with :attr:`BaseObservation.UNPROTECTED_LINE_THERMAL_LIMIT` in place
+        of the infinite limit of the powerlines without protection"""
+        th_lim = env.get_thermal_limit()
+        self._thermal_limit[:] = np.where(np.isfinite(th_lim), th_lim, type(self).UNPROTECTED_LINE_THERMAL_LIMIT)
+
     def _get_reference_limits(self) -> Tuple[np.ndarray, np.ndarray]:
         """limits (in A) of the reference protections of the "or" and "ex" sides of each powerline (``inf`` on a
         side without protection). If the observation holds no information about the protections (for example
         one built from a vector) they are the thermal limits, on the "or" side only."""
         if self._ref_limit_or is None:
-            return self._thermal_limit, np.full(type(self).n_line, np.inf, dtype=dt_float)
+            cls = type(self)
+            # back to an infinite limit for the powerlines without protection
+            ref_limit_or = np.where(self._thermal_limit >= cls.UNPROTECTED_LINE_THERMAL_LIMIT,
+                                    np.inf, self._thermal_limit).astype(dt_float)
+            return ref_limit_or, np.full(cls.n_line, np.inf, dtype=dt_float)
         return self._ref_limit_or, self._ref_limit_ex
 
     def _update_rho(self, backend: "grid2op.Backend.Backend") -> None:
@@ -4718,7 +4742,7 @@ class BaseObservation(GridObjects):
         self.target_dispatch[:] = env._target_dispatch
         self.actual_dispatch[:] = env._actual_dispatch
 
-        self._thermal_limit[:] = env.get_thermal_limit()
+        self._update_thermal_limit(env)
 
         if self.redispatching_unit_commitment_availble:
             self.gen_p_before_curtail[:] = env._gen_before_curtailment

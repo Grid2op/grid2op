@@ -829,6 +829,11 @@ updated. The protections are also used by `obs.simulate`, `obs.get_forecast_env`
   current on each side divided by the limit of its reference protection (0 on a side without protection);
   :attr:`grid2op.Observation.BaseObservation.rho` is the maximum of both, and
   :attr:`grid2op.Observation.BaseObservation.timestep_overflow` counts the consecutive steps with ``rho > 1``;
+- :attr:`grid2op.Observation.BaseObservation.thermal_limit` is the limit of the reference protection of each
+  powerline. For a powerline without any protection the limit is ``inf`` for the environment
+  (:func:`grid2op.Environment.BaseEnv.get_thermal_limit`) but the observation holds a large finite placeholder,
+  :attr:`grid2op.Observation.BaseObservation.UNPROTECTED_LINE_THERMAL_LIMIT`, as its thermal limit is part of
+  its vector representation and of its gym spaces;
 - :attr:`grid2op.Observation.BaseObservation.time_before_protection_trip` (and its ``_or`` / ``_ex`` versions):
   the number of steps before a protection disconnects the powerline if the currents stay above the limits of the
   protections currently engaged (``-1`` if none is engaged). Unlike

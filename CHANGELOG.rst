@@ -144,6 +144,10 @@ Native multi agents support:
   (a protection with its own logic), out of the scope of this version.
 - [BREAKING] `Backend.set_thermal_limit` does nothing once the grid is loaded (and warns): the limits are the ones
   of the protections of the environment
+- [BREAKING] `env.get_thermal_limit` is ``inf`` for a powerline without any protection (only possible with custom
+  protections) but `obs.thermal_limit`, which is part of the vector representation of the observation and of its
+  gym spaces, is `BaseObservation.UNPROTECTED_LINE_THERMAL_LIMIT` (a large finite value) for such a powerline: the
+  thermal limit of the observation can differ from the one of the environment
 - [BREAKING] the (private) environment attributes `_protection_counter`, `_hard_overflow_threshold` and
   `_nb_ts_max_protection_counter` are replaced by `_protection_config` and `_protection_state`
 - [DEPRECATION] `SOFT_OVERFLOW_THRESHOLD` (alias of `PROTECTION_THRESHOLD`), `HARD_OVERFLOW_THRESHOLD` and
