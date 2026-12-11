@@ -431,6 +431,74 @@ class TestL2RPNSCORE(HelperTests, unittest.TestCase):
                 finally:
                     scores.clear_all()
 
+    def test_modif_seeds(self):
+        """
+        test that the statistics are recomputed when the seeds change, and reused when they are
+        the same (or when fewer scenarios are asked with the same first seeds)
+        """
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore")
+            with grid2op.make("rte_case5_example", test=True, _add_to_name=type(self).__name__) as env:
+                scores = ScoreL2RPN2020(env, nb_scenario=2, verbose=0, max_step=5,
+                                        env_seeds=[0, 1], agent_seeds=[2, 3])
+                try:
+                    assert scores._recomputed_dn
+                    assert scores._recomputed_no_ov_rp
+
+                    # same seeds: the statistics are reused
+                    scores2 = ScoreL2RPN2020(env, nb_scenario=2, verbose=0, max_step=5,
+                                             env_seeds=[0, 1], agent_seeds=[2, 3])
+                    assert not scores2._recomputed_dn
+                    assert not scores2._recomputed_no_ov_rp
+
+                    # fewer scenarios with the same first seeds: the statistics are reused
+                    scores3 = ScoreL2RPN2020(env, nb_scenario=1, verbose=0, max_step=5,
+                                             env_seeds=[0], agent_seeds=[2])
+                    assert not scores3._recomputed_dn
+                    assert not scores3._recomputed_no_ov_rp
+
+                    # other environment seeds: the statistics are recomputed
+                    scores4 = ScoreL2RPN2020(env, nb_scenario=2, verbose=0, max_step=5,
+                                             env_seeds=[4, 5], agent_seeds=[2, 3])
+                    assert scores4._recomputed_dn
+                    assert scores4._recomputed_no_ov_rp
+
+                    # other agent seeds: the statistics are recomputed
+                    scores5 = ScoreL2RPN2020(env, nb_scenario=2, verbose=0, max_step=5,
+                                             env_seeds=[4, 5], agent_seeds=[6, 7])
+                    assert scores5._recomputed_dn
+                    assert scores5._recomputed_no_ov_rp
+                finally:
+                    scores.clear_all()
+
+    def test_modif_parameters(self):
+        """
+        test that the statistics are recomputed when the parameters of the environment change, and
+        reused when they are the same
+        """
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore")
+            with grid2op.make("rte_case5_example", test=True, _add_to_name=type(self).__name__) as env:
+                scores = ScoreL2RPN2020(env, nb_scenario=2, verbose=0, max_step=5)
+                param = copy.deepcopy(env.parameters)
+            try:
+                assert scores._recomputed_dn
+                assert scores._recomputed_no_ov_rp
+
+                param.NB_TIMESTEP_OVERFLOW_ALLOWED += 1
+                with grid2op.make("rte_case5_example", test=True, param=param,
+                                  _add_to_name=type(self).__name__) as env:
+                    scores2 = ScoreL2RPN2020(env, nb_scenario=2, verbose=0, max_step=5)
+                    assert scores2._recomputed_dn
+                    assert scores2._recomputed_no_ov_rp
+
+                    # same parameters: the statistics are reused
+                    scores3 = ScoreL2RPN2020(env, nb_scenario=2, verbose=0, max_step=5)
+                    assert not scores3._recomputed_dn
+                    assert not scores3._recomputed_no_ov_rp
+            finally:
+                scores.clear_all()
+
     def test_reco_noov_80(self):
         """test that do nothing has a score of 80.0 if it is run with "no overflow disconnection" """
         with warnings.catch_warnings():
