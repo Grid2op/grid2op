@@ -578,6 +578,9 @@ class BaseObservation(GridObjects):
         for each load on the grid. It is 0 for 
         load still connected to the grid and only available for
         environment supporting detachment.
+
+    load_p_cut: :class:`numpy.ndarray`, dtype:float
+        Active load consumption removed by partial shedding during the latest step, in MW.
     
     gen_p_detached: :class:`numpy.ndarray`, dtype:float
         .. versionadded:: 1.11.0
@@ -672,6 +675,7 @@ class BaseObservation(GridObjects):
         "storage_detached",
         "load_p_detached",
         "load_q_detached",
+        "load_p_cut",
         "gen_p_detached",
         "storage_p_detached",
         # better handling of soft_overflow_threshold (>= 1.11.0)
@@ -768,6 +772,7 @@ class BaseObservation(GridObjects):
         "storage_detached",
         "load_p_detached",
         "load_q_detached",
+        "load_p_cut",
         "gen_p_detached",
         "storage_p_detached",
         # soft_overflow_threshold
@@ -849,6 +854,7 @@ class BaseObservation(GridObjects):
         self.load_p = np.empty(shape=cls.n_load, dtype=dt_float)
         self.load_q = np.empty(shape=cls.n_load, dtype=dt_float)
         self.load_v = np.empty(shape=cls.n_load, dtype=dt_float)
+        self.load_p_cut = np.zeros(shape=cls.n_load, dtype=dt_float)
         # lines origin information
         self.p_or = np.empty(shape=cls.n_line, dtype=dt_float)
         self.q_or = np.empty(shape=cls.n_line, dtype=dt_float)
@@ -1540,6 +1546,12 @@ class BaseObservation(GridObjects):
         if cls.glop_version == cls.BEFORE_COMPAT_VERSION:
             # oldest version: no storage and no curtailment available
             cls._aux_process_grid2op_compat_old()
+
+        if glop_ver < version.parse("1.12.7.dev0"):
+            # Partial load shedding observations were added in 1.12.7.
+            cls.attr_list_vect = copy.deepcopy(cls.attr_list_vect)
+            if "load_p_cut" in cls.attr_list_vect:
+                cls.attr_list_vect.remove("load_p_cut")
             
         if glop_ver < version.parse("1.6.0"):
             # this feature did not exist before and was introduced in grid2op 1.6.0
@@ -1706,6 +1718,7 @@ class BaseObservation(GridObjects):
         self.gen_margin_down[:] = 0.
         self.curtailment_limit_effective[:] = 0.
         self.curtailment[:] = 0. 
+        self.load_p_cut[:] = 0.0
 
         # slack (>= 1.11.0)
         self.gen_p_delta[:] = 0.
@@ -1779,6 +1792,7 @@ class BaseObservation(GridObjects):
         # redispatching
         self.target_dispatch[:] = 0.0
         self.actual_dispatch[:] = 0.0
+        self.load_p_cut[:] = 0.0
 
         # storage
         self.storage_charge[:] = 0.0
@@ -4741,6 +4755,7 @@ class BaseObservation(GridObjects):
         # redispatching
         self.target_dispatch[:] = env._target_dispatch
         self.actual_dispatch[:] = env._actual_dispatch
+        self.load_p_cut[:] = env._load_p_cut
 
         self._update_thermal_limit(env)
 

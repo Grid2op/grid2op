@@ -107,6 +107,7 @@ class __AuxGymActionSpace:
         "_maintenance": "maintenance",
         "_storage_power": "set_storage",
         "_curtail": "curtail",
+        "_load_p_cut_target": "load_p_cut_target",
         "_raise_alarm": "raise_alarm",
         "_raise_alert": "raise_alert",
         "_shunt_p": "shunt_p",
@@ -298,6 +299,8 @@ class __AuxGymActionSpace:
                     high = np.ones(act_cls.n_gen, dtype=dt_float)
                     low[~act_cls.gen_renewable] = -1.0
                     high[~act_cls.gen_renewable] = -1.0
+                elif attr_nm == "_load_p_cut_target":
+                    low = np.zeros(act_cls.n_load, dtype=dt_float)
                 elif attr_nm == "_storage_power":
                     # storage power
                     low = -1.0 * act_cls.storage_max_p_prod
@@ -430,4 +433,3 @@ if GYMNASIUM_AVAILABLE:
     GymnasiumActionSpace.__doc__ = __AuxGymActionSpace.__doc__
     GymActionSpace = GymnasiumActionSpace
     GymActionSpace.__doc__ = __AuxGymActionSpace.__doc__
-    

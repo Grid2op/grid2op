@@ -59,7 +59,7 @@ class GuardInfo:
 DISPATCH_FIELD_KINDS = ("gen", "storage", "load", "scalar")
 
 #: groups of :class:`RedispatchState` fields, reset together by :func:`RedispatchState.reset`
-DISPATCH_FIELD_GROUPS = ("redispatch", "storage", "curtailment", "detachment", "load_injection")
+DISPATCH_FIELD_GROUPS = ("redispatch", "storage", "curtailment", "detachment", "load_injection", "load_cut")
 
 
 def _state_field(
@@ -160,6 +160,10 @@ class RedispatchState:
     # of `load_injection_excess` (it is computed again at each step, never restored)
     load_injection_mw: float = _state_field("scalar", dt_float, 0.0, "load_injection", restore=False)
 
+    # active consumption removed by partial load shedding in the current step
+    load_p_cut: Optional[np.ndarray] = _state_field("load", dt_float, 0.0, "load_cut")
+    load_q_cut: Optional[np.ndarray] = _state_field("load", dt_float, 0.0, "load_cut")
+
     @classmethod
     def allocate(cls, n_gen: int, n_storage: int, n_load: int) -> "RedispatchState":
         sizes = {"gen": n_gen, "storage": n_storage, "load": n_load}
@@ -250,6 +254,8 @@ def dispatch_contributions(state: RedispatchState) -> Dict[str, float]:
         # loads set by an injection of the agent: when they consume more than the time series,
         # the generators produce more
         "load": float(state.load_injection_mw),
+        # partial load shedding reduces the power that the generators must produce
+        "load_p_cut": -float(state.load_p_cut.sum()),
     }
 
 

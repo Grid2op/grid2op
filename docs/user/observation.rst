@@ -8,6 +8,8 @@
 
 .. _observation_module:
 
+.. _load_p_cut: ./observation.html#grid2op.Observation.BaseObservation.load_p_cut
+
 Observation
 ===================================
 
@@ -65,6 +67,7 @@ Name(s)                                                                         
 `year`_, `month`_, `day`_, `hour_of_day`_, `minute_of_hour`_, `day_of_week`_     int       1
 `gen_p`_, `gen_q`_, `gen_v`_, `gen_theta`_                                       float     `n_gen`_
 `load_p`_, `load_q`_, `load_v`_ , `load_theta`_                                  float     `n_load`_
+`load_p_cut`_                                                                    float     `n_load`_
 `p_or`_, `q_or`_, `v_or`_, `a_or`_, `theta_or`_                                  float     `n_line`_
 `p_ex`_, `q_ex`_, `v_ex`_, `a_ex`_, `theta_ex`_                                  float     `n_line`_
 `rho`_                                                                           float     `n_line`_

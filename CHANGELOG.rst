@@ -108,6 +108,9 @@ Native multi agents support:
 
 [1.12.7] - 2026-12-15
 -----------------------
+- [ADDED] issue #778: agents using an action class that authorizes `load_p_cut_target` can request a one-step
+  reduction of active load consumption in MW. Reductions are capped at the current positive load, reactive
+  consumption is scaled to preserve power factor, and the reduction is included in redispatch constraints.
 - [BREAKING] no protection acts on the initial state of the grid (the step performed by `env.reset`):
   previously a powerline above `HARD_OVERFLOW_THRESHOLD` was disconnected in the observation returned by
   `env.reset`, now it is disconnected (if still above) at the first `env.step`

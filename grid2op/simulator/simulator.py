@@ -85,6 +85,7 @@ class Simulator(object):
         self._error: Optional[Exception] = None
 
         self._tol_redisp: float = tol_redisp
+        self._previous_load_q_cut: Optional[np.ndarray] = None
         if _highres_sim_counter is not None:
             self._highres_sim_counter = _highres_sim_counter
         else:
@@ -127,6 +128,8 @@ class Simulator(object):
         res = copy.copy(self)
         res.backend = res.backend.copy_public()
         res.current_obs = res.current_obs.copy()
+        if self._previous_load_q_cut is not None:
+            res._previous_load_q_cut = self._previous_load_q_cut.copy()
         # do not copy this !
         res._highres_sim_counter = self._highres_sim_counter
         return res
@@ -234,6 +237,7 @@ class Simulator(object):
         new_load_p: np.ndarray = None,
         new_load_q: np.ndarray = None,
         update_thermal_limit: bool = True,
+        _preserve_load_cut_state: bool = False,
     ):
         """Set the state of the simulator to a given state described by an observation (and optionally some
         new loads and generation)
@@ -270,6 +274,13 @@ class Simulator(object):
 
         if obs is not None:
             self.current_obs = obs.copy()
+            dispatch_state = self.current_obs._env_internal_params.get(
+                "_dispatch_state", {}
+            )
+            previous_q_cut = dispatch_state.get("load_q_cut")
+            self._previous_load_q_cut = (
+                None if previous_q_cut is None else np.array(previous_q_cut, copy=True)
+            )
 
         if self.current_obs is None:
             raise SimulatorError(
@@ -286,6 +297,19 @@ class Simulator(object):
             self.current_obs.load_p[:] = new_load_p
         if new_load_q is not None:
             self.current_obs.load_q[:] = new_load_q
+
+        # Public state replacement supplies absolute loads. Do not carry the
+        # previous prediction's one-step cut into a later prediction.
+        if not _preserve_load_cut_state:
+            dispatch_state = self.current_obs._env_internal_params.setdefault(
+                "_dispatch_state", {}
+            )
+            if new_load_p is not None:
+                self.current_obs.load_p_cut[:] = 0.0
+                dispatch_state["load_p_cut"] = np.zeros(self.current_obs.n_load)
+            if new_load_q is not None:
+                self._previous_load_q_cut = np.zeros(self.current_obs.n_load)
+                dispatch_state["load_q_cut"] = self._previous_load_q_cut.copy()
 
         if new_gen_p is not None:
             self.current_obs.gen_p[:] = new_gen_p
@@ -463,7 +487,7 @@ class Simulator(object):
         return -res, storage_power, current_charge
 
     def _fix_redisp_curtailment_storage(
-        self, act: BaseAction, new_gen_p: np.ndarray
+        self, act: BaseAction, new_gen_p: np.ndarray, load_p_cut: np.ndarray
     ) -> Tuple[bool, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray,]:
         """This function emulates the "frequency control" of the
         environment.
@@ -475,7 +499,7 @@ class Simulator(object):
         """
         new_gen_p_after_curtail, amount_curtail = self._amount_curtailed(act, new_gen_p)
         amount_storage, storage_power, storage_charge = self._amount_storage(act)
-        sum_target = amount_curtail - amount_storage  # TODO !
+        sum_target = amount_curtail - amount_storage - float(load_p_cut.sum())
 
         target_dispatch = self.current_obs.target_dispatch + act.redispatch
         # if previous setpoint was say -2 and at this step I redispatch of
@@ -573,6 +597,13 @@ class Simulator(object):
         
         this_act = act.copy()
 
+        if new_load_p is None:
+            new_load_p = self.current_obs.load_p.copy() + self.current_obs.load_p_cut
+        if new_load_q is None:
+            new_load_q = self.current_obs.load_q.copy()
+            if self._previous_load_q_cut is not None:
+                new_load_q += self._previous_load_q_cut
+
         if new_gen_p is None:
             new_gen_p = 1.0 * self.current_obs.gen_p
 
@@ -583,7 +614,33 @@ class Simulator(object):
             new_load_p=new_load_p,
             new_load_q=new_load_q,
             do_powerflow=False,
+            _preserve_load_cut_state=True,
         )
+
+        load_p_before_cut = res.current_obs.load_p.copy()
+        load_q_before_cut = res.current_obs.load_q.copy()
+        load_p_cut = np.zeros(self.current_obs.n_load)
+        if this_act._modif_load_p_cut_target:
+            # A cut combined with an explicit load disconnection must not be
+            # counted as shedding. Evaluate the action's resulting topology
+            # with the backend action, which supports both detachment APIs.
+            topology_action = res.backend.my_bk_act_class()
+            topology_action.last_topo_registered.values[:] = res.current_obs.topo_vect
+            topology_action.current_topo.values[:] = res.current_obs.topo_vect
+            topology_action += this_act.copy()
+            load_detached_after_action = topology_action.get_load_detached()
+            load_p_cut = np.minimum(
+                this_act._load_p_cut_target, np.maximum(load_p_before_cut, 0.0)
+            )
+            load_p_cut[load_detached_after_action] = 0.0
+            res.current_obs.load_p[:] = load_p_before_cut - load_p_cut
+            positive_load = load_p_before_cut > 0.0
+            q_ratio = np.ones_like(load_q_before_cut)
+            q_ratio[positive_load] = (
+                res.current_obs.load_p[positive_load] / load_p_before_cut[positive_load]
+            )
+            res.current_obs.load_q[:] = load_q_before_cut * q_ratio
+        load_q_cut = load_q_before_cut - res.current_obs.load_q
 
         # "fix" the action for the redispatching / curtailment / storage part
         (
@@ -593,7 +650,7 @@ class Simulator(object):
             adjust,
             storage_power,
             storage_charge,
-        ) = res._fix_redisp_curtailment_storage(this_act, new_gen_p)
+        ) = res._fix_redisp_curtailment_storage(this_act, new_gen_p, load_p_cut)
 
         if has_adjusted:
             if target_dispatch is None:
@@ -626,7 +683,18 @@ class Simulator(object):
 
         # apply the action
         bk_act = res.backend.my_bk_act_class()
+        bk_act.last_topo_registered.values[:] = res.current_obs.topo_vect
+        bk_act.current_topo.values[:] = res.current_obs.topo_vect
         bk_act += this_act
+        if (load_p_cut >= 1e-7).any():
+            for key, setpoint, mask in (
+                ("load_p", res.current_obs.load_p, load_p_cut >= 1e-7),
+                ("load_q", res.current_obs.load_q, np.abs(load_q_cut) >= 1e-7),
+            ):
+                values = np.full(self.current_obs.n_load, np.nan)
+                values[mask] = setpoint[mask]
+                getattr(bk_act, key).set_val(values)
+            bk_act._is_cached = False
         res.backend.apply_action(bk_act)
 
         # run the powerflow
@@ -634,6 +702,17 @@ class Simulator(object):
 
         # update its observation
         res._update_obs()
+        if res._converged:
+            res.current_obs.load_p_cut[:] = load_p_cut
+            res._previous_load_q_cut = load_q_cut.copy()
+        else:
+            res.current_obs.load_p_cut[:] = 0.0
+            res._previous_load_q_cut = np.zeros(self.current_obs.n_load)
+        dispatch_state = res.current_obs._env_internal_params.setdefault(
+            "_dispatch_state", {}
+        )
+        dispatch_state["load_p_cut"] = res.current_obs.load_p_cut.copy()
+        dispatch_state["load_q_cut"] = res._previous_load_q_cut.copy()
         return res
 
     def close(self):

@@ -1619,6 +1619,7 @@ class BaseEnv(GridObjects, RandomObject, ABC):
         
         self._dispatch_state.reset("detachment")
         self._dispatch_state.reset("load_injection")
+        self._dispatch_state.reset("load_cut")
         
     def _reset_alert(self):
         self._last_alert[:] = False
@@ -2039,6 +2040,32 @@ class BaseEnv(GridObjects, RandomObject, ABC):
         new_load_q = 1.0 * self._prev_load_q
         self._aux_retrieve_modif_act(new_load_p, self._env_modification, "load_p")
         self._aux_retrieve_modif_act(new_load_q, self._env_modification, "load_q")
+
+        # A cut applies for one step. Restore the previous step's reduced setpoint when
+        # the time series has not supplied a new value for that load. These masks also
+        # tell the backend when it needs an explicit setpoint to undo a previous cut.
+        previous_p_cut = self._dispatch_state.load_p_cut.copy()
+        previous_q_cut = self._dispatch_state.load_q_cut.copy()
+        loads_set_by_time_series = self._get_loads_set_by_time_series()
+        restore_p = ~loads_set_by_time_series
+        new_load_p[restore_p] += previous_p_cut[restore_p]
+        detached_p = restore_p & self._loads_detached
+        new_load_p[detached_p] = self._load_p_detached[detached_p] + previous_p_cut[detached_p]
+        self._load_p_cut_recovery_override_mask = restore_p & (previous_p_cut >= 1e-7)
+
+        loads_q_set_by_time_series = np.zeros(type(self).n_load, dtype=dt_bool)
+        if self._env_modification is not None and "load_q" in self._env_modification._dict_inj:
+            loads_q_set_by_time_series = np.isfinite(self._env_modification._dict_inj["load_q"])
+        restore_q = ~loads_q_set_by_time_series
+        new_load_q[restore_q] += previous_q_cut[restore_q]
+        detached_q = restore_q & self._loads_detached
+        new_load_q[detached_q] = self._load_q_detached[detached_q] + previous_q_cut[detached_q]
+        self._load_q_cut_recovery_override_mask = restore_q & (np.abs(previous_q_cut) >= 1e-7)
+        self._load_p_cut_backend_override_mask = self._load_p_cut_recovery_override_mask.copy()
+        self._load_q_cut_backend_override_mask = self._load_q_cut_recovery_override_mask.copy()
+
+        self._dispatch_state.load_p_cut[:] = 0.0
+        self._dispatch_state.load_q_cut[:] = 0.0
         return new_load_p, new_load_q
 
     def _get_loads_set_by_time_series(self) -> np.ndarray:
@@ -2057,6 +2084,104 @@ class BaseEnv(GridObjects, RandomObject, ABC):
         if self._env_modification is not None and "load_p" in self._env_modification._dict_inj:
             res[:] = np.isfinite(self._env_modification._dict_inj["load_p"])
         return res
+
+    def _aux_apply_load_p_cut(self, action, new_load_p, new_load_q):
+        """Apply this step's cut after the resulting topology is known."""
+        if not action._modif_load_p_cut_target:
+            return
+
+        # A disconnected load has no consumption to shed. Determine this after
+        # applying topology changes so detachment accounting sees the uncut load.
+        attached_loads = ~self._backend_action.get_load_detached()
+        target = action._load_p_cut_target
+        load_before_cut = new_load_p.copy()
+        cut = np.minimum(target, np.maximum(load_before_cut, 0.0))
+        cut[~attached_loads] = 0.0
+        new_load_p[:] = load_before_cut - cut
+        self._dispatch_state.load_p_cut[:] = cut
+
+        positive_load = load_before_cut > 0.0
+        q_before_cut = new_load_q.copy()
+        q_ratio = np.ones_like(new_load_q)
+        q_ratio[positive_load] = new_load_p[positive_load] / load_before_cut[positive_load]
+        new_load_q[:] = q_before_cut * q_ratio
+        self._dispatch_state.load_q_cut[:] = q_before_cut - new_load_q
+        self._load_p_cut_backend_override_mask |= cut >= 1e-7
+        self._load_q_cut_backend_override_mask |= np.abs(self._dispatch_state.load_q_cut) >= 1e-7
+
+    def _aux_cancel_load_p_cut(self, new_load_p, new_load_q):
+        """Undo a cut when redispatch validation rejects the action that requested it."""
+        new_load_p += self._dispatch_state.load_p_cut
+        new_load_q += self._dispatch_state.load_q_cut
+        self._prev_load_p[:] = new_load_p
+        self._prev_load_q[:] = new_load_q
+        self._dispatch_state.load_p_cut[:] = 0.0
+        self._dispatch_state.load_q_cut[:] = 0.0
+        self._load_p_cut_backend_override_mask = self._load_p_cut_recovery_override_mask.copy()
+        self._load_q_cut_backend_override_mask = self._load_q_cut_recovery_override_mask.copy()
+
+    def _aux_restore_rejected_load_cut_action(
+        self,
+        action: BaseAction,
+        new_p: np.ndarray,
+        new_p_th: np.ndarray,
+        new_load_p: np.ndarray,
+        new_load_q: np.ndarray,
+        dispatch_state_before: Optional[RedispatchState],
+        backend_action_before: Optional[_BackendAction],
+        env_injections_before: Optional[Dict[str, np.ndarray]],
+        env_modification_was_modified: bool,
+    ) -> None:
+        """Restore all effects of a rejected action that requested a load cut."""
+        self._aux_cancel_load_p_cut(new_load_p, new_load_q)
+        if dispatch_state_before is None:
+            return
+
+        self._dispatch_state = dispatch_state_before.copy()
+        self._backend_action = backend_action_before
+        if env_injections_before is not None:
+            current_injections = self._env_modification._dict_inj
+            for key in list(current_injections):
+                if key not in env_injections_before:
+                    current_injections.pop(key)
+            for key, values in env_injections_before.items():
+                if key in current_injections:
+                    current_injections[key][:] = values
+                else:
+                    current_injections[key] = values.copy()
+            self._env_modification._modif_inj = env_modification_was_modified
+
+        new_p[:] = self._get_new_prod_setpoint(action)
+        new_p_th[:] = new_p
+
+        if type(self).n_storage > 0:
+            self._compute_storage(type(action)._build_attr("_storage_power"))
+            self._storage_power_prev[:] = self._storage_power
+        self._gen_before_curtailment[type(self).gen_renewable] = new_p[
+            type(self).gen_renewable
+        ]
+        self._aux_handle_curtailment_without_limit(action, new_p)
+        self._prev_gen_p[:] = new_p_th
+        self._prev_load_p[:] = new_load_p
+        self._prev_load_q[:] = new_load_q
+        self._aux_apply_detachment(new_p, new_p_th, new_load_p)
+
+    def _aux_apply_load_p_cut_to_backend_action(self, action, new_load_p, new_load_q):
+        """Apply current cuts and restore any previous cut in the backend action."""
+        detached = self._backend_action.get_load_detached()
+        for key, setpoint, mask in (
+            ("load_p", new_load_p, self._load_p_cut_backend_override_mask),
+            ("load_q", new_load_q, self._load_q_cut_backend_override_mask),
+        ):
+            mask = mask.copy() & ~detached
+            if key in action._dict_inj:
+                mask &= ~np.isfinite(action._dict_inj[key])
+            if not mask.any():
+                continue
+            values = np.full(type(self).n_load, np.nan, dtype=dt_float)
+            values[mask] = setpoint[mask]
+            getattr(self._backend_action, key).set_val(values)
+        self._backend_action._is_cached = False
 
     def _get_already_modified_gen(self, action: BaseAction):
         if not action._modif_redispatch:
@@ -2911,8 +3036,13 @@ class BaseEnv(GridObjects, RandomObject, ABC):
                           new_p: np.ndarray,
                           new_p_th: np.ndarray,
                           new_load_p: np.ndarray,
+                          new_load_q: np.ndarray,
                           except_: List[Exception],
-                          powerline_status):
+                          powerline_status,
+                          load_cut_rollback_state: Optional[RedispatchState] = None,
+                          backend_action_before_load_cut: Optional[_BackendAction] = None,
+                          env_injections_before_load_cut: Optional[Dict[str, np.ndarray]] = None,
+                          env_modification_was_modified_before_load_cut: bool = False):
         cls = type(self)
         failed_redisp = False
         is_done = False
@@ -2920,6 +3050,14 @@ class BaseEnv(GridObjects, RandomObject, ABC):
 
         # remember generator that were "up" before the action
         gen_up_before = np.abs(self._gen_activeprod_t) > 1e-7
+        env_injection_before = {
+            key: (
+                key in self._env_modification._dict_inj,
+                self._env_modification._dict_inj.get(key, np.array([])).copy(),
+            )
+            for key in action._dict_inj
+        }
+        env_modification_was_modified = self._env_modification._modif_inj
 
         # compute the redispatching and the new productions active setpoint
         already_modified_gen = self._get_already_modified_gen(action)
@@ -2947,6 +3085,23 @@ class BaseEnv(GridObjects, RandomObject, ABC):
                 # and NOT absorbed by the generators either
                 self._withdraw_storage_losses()
                 # end storage
+
+            # The cut is part of the rejected action too; restore the load
+            # baseline before computing the no-op redispatch.
+            if load_cut_rollback_state is not None:
+                self._aux_restore_rejected_load_cut_action(
+                    action,
+                    new_p,
+                    new_p_th,
+                    new_load_p,
+                    new_load_q,
+                    load_cut_rollback_state,
+                    backend_action_before_load_cut,
+                    env_injections_before_load_cut,
+                    env_modification_was_modified_before_load_cut,
+                )
+            else:
+                self._aux_cancel_load_p_cut(new_load_p, new_load_q)
 
         # the generators also have to compensate the loads set by the injections of the action
         # (computed after the redispatching action has been validated: if it is replaced by
@@ -3009,6 +3164,40 @@ class BaseEnv(GridObjects, RandomObject, ABC):
             if cls.dim_alerts:
                 res_action.raise_alert = action.raise_alert
             except_.append(except_tmp)
+            # This action is rejected after redispatch was computed. Undo the
+            # load cut and recompute the no-op dispatch so neither the backend
+            # nor the observation reports shedding from a rejected action.
+            if load_cut_rollback_state is not None:
+                self._aux_restore_rejected_load_cut_action(
+                    res_action,
+                    new_p,
+                    new_p_th,
+                    new_load_p,
+                    new_load_q,
+                    load_cut_rollback_state,
+                    backend_action_before_load_cut,
+                    env_injections_before_load_cut,
+                    env_modification_was_modified_before_load_cut,
+                )
+                for key, (existed, values) in env_injection_before.items():
+                    if existed:
+                        self._env_modification._dict_inj[key][:] = values
+                    else:
+                        self._env_modification._dict_inj.pop(key, None)
+                self._env_modification._modif_inj = env_modification_was_modified
+                self._load_injection_module.compute(
+                    res_action,
+                    new_load_p,
+                    self._get_loads_set_by_time_series(),
+                    self._dispatch_state,
+                    self._backend_action,
+                )
+                valid_disp, redisp_error = self._make_redisp(
+                    self._already_modified_gen, new_p
+                )
+                if not valid_disp or redisp_error is not None:
+                    is_done = True
+                    except_.append(redisp_error)
         else:
             res_action = action
         return res_action, failed_redisp, is_illegal_reco, is_done
@@ -3513,11 +3702,20 @@ class BaseEnv(GridObjects, RandomObject, ABC):
             new_p = self._get_new_prod_setpoint(action)
             new_p_th = new_p.copy()
             new_load_p, new_load_q = self._get_new_load_setpoint(action)
-            # values of this step, read back by `_aux_update_detachment_info` (called
-            # before they are refreshed from the backend) for the detached elements
-            self._prev_gen_p[:] = new_p_th
-            self._prev_load_p[:] = new_load_p
-            self._prev_load_q[:] = new_load_q
+            load_cut_rollback_state = None
+            backend_action_before_load_cut = None
+            env_injections_before_load_cut = None
+            env_modification_was_modified_before_load_cut = False
+            if action._modif_load_p_cut_target:
+                load_cut_rollback_state = self._dispatch_state.copy()
+                backend_action_before_load_cut = copy.deepcopy(self._backend_action)
+                env_injections_before_load_cut = {
+                    key: values.copy()
+                    for key, values in self._env_modification._dict_inj.items()
+                }
+                env_modification_was_modified_before_load_cut = (
+                    self._env_modification._modif_inj
+                )
             
             # storage unit
             if cls.n_storage > 0:
@@ -3532,6 +3730,12 @@ class BaseEnv(GridObjects, RandomObject, ABC):
             
             # TODO detachment
             self._aux_update_backend_action(action, action_storage_power, init_disp)
+            self._aux_apply_load_p_cut(action, new_load_p, new_load_q)
+            # values of this step, read back by `_aux_update_detachment_info` (called
+            # before they are refreshed from the backend) for the detached elements
+            self._prev_gen_p[:] = new_p_th
+            self._prev_load_p[:] = new_load_p
+            self._prev_load_q[:] = new_load_q
             detach_result = self._aux_apply_detachment(new_p, new_p_th, new_load_p)
             new_p = detach_result.new_p
             new_p_th = detach_result.new_p_th
@@ -3542,7 +3746,17 @@ class BaseEnv(GridObjects, RandomObject, ABC):
                 # and it is also in this function that the limiting of the curtailment / storage actions
                 # is perform to make the state "feasible"
                 res_disp = self._aux_apply_redisp(
-                    action, new_p, new_p_th, new_load_p, except_, powerline_status
+                    action,
+                    new_p,
+                    new_p_th,
+                    new_load_p,
+                    new_load_q,
+                    except_,
+                    powerline_status,
+                    load_cut_rollback_state,
+                    backend_action_before_load_cut,
+                    env_injections_before_load_cut,
+                    env_modification_was_modified_before_load_cut,
                 )
                 action, failed_redisp, is_illegal_reco, is_done = res_disp
             else:
@@ -3559,6 +3773,18 @@ class BaseEnv(GridObjects, RandomObject, ABC):
                     action, init_disp, action_storage_power = self._aux_step_reset_action()
                     _ = action.get_topological_impact(powerline_status, _store_in_cache=True, _read_from_cache=False)
                     except_.append(except_tmp)
+                    if load_cut_rollback_state is not None:
+                        self._aux_restore_rejected_load_cut_action(
+                            action,
+                            new_p,
+                            new_p_th,
+                            new_load_p,
+                            new_load_q,
+                            load_cut_rollback_state,
+                            backend_action_before_load_cut,
+                            env_injections_before_load_cut,
+                            env_modification_was_modified_before_load_cut,
+                        )
                 
             self._time_redisp += time.perf_counter() - beg__redisp
             
@@ -3568,6 +3794,7 @@ class BaseEnv(GridObjects, RandomObject, ABC):
                 
                 # TODO storage: check the original action, even when replaced by do nothing is not modified
                 self._backend_action += self._env_modification
+                self._aux_apply_load_p_cut_to_backend_action(action, new_load_p, new_load_q)
                 self._backend_action.set_redispatch(self._actual_dispatch)
                 self._backend_action.set_storage(self._storage_power)
 

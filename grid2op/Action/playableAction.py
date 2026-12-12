@@ -27,6 +27,7 @@ class PlayableAction(BaseAction):
         "redispatch",
         "set_storage",
         "curtail",
+        "load_p_cut_target",
         "raise_alarm",
         "raise_alert",
         "detach_load",  # new in 1.11.0
@@ -42,6 +43,7 @@ class PlayableAction(BaseAction):
         "_redispatch",
         "_storage_power",
         "_curtail",
+        "_load_p_cut_target",
         "_raise_alarm",
         "_raise_alert",
         "_detach_load",  # new in 1.11.0
@@ -62,6 +64,7 @@ class PlayableAction(BaseAction):
             "redispatch": self._digest_redispatching,
             "set_storage": self._digest_storage,
             "curtail": self._digest_curtailment,
+            "load_p_cut_target": self._digest_load_p_cut_target,
             "raise_alarm": self._digest_alarm,
             "raise_alert": self._digest_alert,
         }

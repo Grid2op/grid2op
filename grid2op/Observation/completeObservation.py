@@ -82,6 +82,8 @@ class CompleteObservation(BaseObservation):
             [:attr:`grid2op.Space.GridObjects.n_storage` elements]
         #. :attr:`BaseObservation.storage_power` the realized production / consumption of each storage unit
             [:attr:`grid2op.Space.GridObjects.n_storage` elements]
+        #. :attr:`BaseObservation.load_p_cut` the active consumption removed by partial load shedding during this step
+            [:attr:`grid2op.Space.GridObjects.n_load` elements, in MW]
         #. :attr:`BaseObservation.gen_p_before_curtail` : the theoretical generation that would have happened
             if no generator from renewable energy sources have been performed (in MW)
             [:attr:`grid2op.Space.GridObjects.n_gen` elements]
@@ -166,6 +168,7 @@ class CompleteObservation(BaseObservation):
         "gen_v",
         "load_p",
         "load_q",
+        "load_p_cut",
         "load_v",
         "p_or",
         "q_or",

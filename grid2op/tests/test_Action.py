@@ -429,6 +429,7 @@ class TestActionBase(ABC):
         assert not act._modif_redispatch
         assert not act._modif_storage
         assert not act._modif_curtailment
+        assert not act._modif_load_p_cut_target
 
     def test_get_array_from_attr_name(self):
         act = self.helper_action.sample()
@@ -904,8 +905,13 @@ class TestActionBase(ABC):
         act_serialized = action.to_vect()
         th_res = np.zeros(self.size_act)
         if "curtail" in act_cls.authorized_keys:
-            # for curtailment, at the end, and by default its -1
-            th_res[-action.n_gen :] = -1
+            # for curtailment, by default its -1
+            id_curtail = np.nonzero(np.array(act_cls.attr_list_vect) == "_curtail")[0][0]
+            curtail_start = sum(
+                action._get_array_from_attr_name(attr).size
+                for attr in act_cls.attr_list_vect[:id_curtail]
+            )
+            th_res[curtail_start : curtail_start + action.n_gen] = -1
         # set to nan the first elements
         # corresponding to prod_p, prod_v, load_p and load_q
         if "injection" in act_cls.authorized_keys:
