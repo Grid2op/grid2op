@@ -61,13 +61,13 @@ class ScoreICAPS2021(ScoreL2RPN2020):
 
     .. warning::
 
-        The triggering (or not) of the recomputation of the statistics is not perfect for now.
-        We recommend you to use always
-        the same seeds (`env_seeds` and `agent_seeds` key word argument of this functions)
-        and the same parameters (`env.parameters`) when using a given environments.
+        The statistics are recomputed when more scenarios or steps are asked than were computed, or
+        when the score function, the seeds (`env_seeds` and `agent_seeds` key word arguments of this
+        function) or the parameters (`env.parameters`) differ from those they were computed with.
+        `NO_OVERFLOW_DISCONNECTION` is not compared for the do nothing statistics, so that an agent
+        run without overflow disconnection can be scored against the do nothing run with it.
 
-        You might need to clean it manually if you change
-        one of theses things by calling :func:`ScoreL2RPN2020.clear_all()` function .
+        You can also clean them manually by calling :func:`ScoreL2RPN2020.clear_all()` function .
 
     """
 
