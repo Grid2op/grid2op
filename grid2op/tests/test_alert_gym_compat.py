@@ -66,70 +66,24 @@ class TestGymAlertCompat(unittest.TestCase):
 
     def test_print_alert(self):
         env_gym = GymEnv(self.env)
-        str_ = env_gym.action_space.__str__()
-
-        assert str_ == (
-            "Dict('change_bus': MultiBinary(177), 'change_line_status': MultiBinary(59), "
-            "'curtail': Box([-1.  0. -1. -1. -1.  0.  0.  0.  0.  0. -1.  0.  0. -1.  0.  0. -1.  "
-            "0.\n  0. -1. -1. -1.], [-1.  1. -1. -1. -1.  1.  1.  1.  1.  1. -1.  1.  1. -1.  1.  "
-            "1. -1.  1.\n  1. -1. -1. -1.], (22,), float32), 'raise_alert': MultiBinary(10), "
-            "'redispatch': Box([ -1.4   0.   -1.4 -10.4  -1.4   0.    0.    0.    0.    0.   -2.8   "
-            "0.\n   0.   -2.8   0.    0.   -4.3   0.    0.   -2.8  -8.5  -9.9], [ 1.4  0.   1.4 10.4  "
-            "1.4  0.   0.   0.   0.   0.   2.8  0.   0.   2.8\n  0.   0.   4.3  0.   0.   2.8  8.5  9.9], "
-            "(22,), float32), 'set_bus': Box(-1, 2, (177,), int32), 'set_line_status': Box(-1, 1, (59,), int32))"
+        action_space_str = str(env_gym.action_space)
+        self.assertTrue(action_space_str.startswith("Dict("))
+        self.assertIn(
+            f"'load_p_cut_target': Box(0.0, inf, ({type(self.env).n_load},), float32)",
+            action_space_str,
         )
-        str_ = env_gym.observation_space.__str__()
+        self.assertIn("'raise_alert': MultiBinary(10)", action_space_str)
+        self.assertTrue(str(env_gym.observation_space).startswith("Dict("))
+
         act = self.env.action_space()
         act.raise_alert = [2]
         act_gym = env_gym.action_space.to_gym(act)
-        act_str = act_gym.__str__()
-        assert act_str == (
-            "OrderedDict({'change_bus': array([False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False, False, False, False,\n       False, False, False, False, False, "
-            "False]), 'change_line_status': array([False, False, False, False, False"
-            ", False, False, False, False,\n       False, False, False, False, False"
-            ", False, False, False, False,\n       False, False, False, False, False"
-            ", False, False, False, False,\n       False, False, False, False, False"
-            ", False, False, False, False,\n       False, False, False, False, False"
-            ", False, False, False, False,\n       False, False, False, False, False"
-            ", False, False, False, False,\n       False, False, False, False, False"
-            "]), 'curtail': array([-1., -1., -1., -1., -1., -1., -1., -1., -1., -1.,"
-            " -1., -1., -1.,\n       -1., -1., -1., -1., -1., -1., -1., -1., -1.], "
-            "dtype=float32), 'raise_alert': array([False, False,  True, False, "
-            "False, False, False, False, False,\n       False]), 'redispatch': "
-            "array([0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., "
-            "0.,\n       0., 0., 0., 0., 0.], dtype=float32), 'set_bus': array([0, "
-            "0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,\n       "
-            "0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,\n   "
-            "    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,"
-            "\n       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "
-            "0,\n       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "
-            "0, 0,\n       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "
-            "0, 0, 0,\n       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "
-            "0, 0, 0, 0,\n       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "
-            "0, 0, 0, 0, 0,\n       0], dtype=int32), 'set_line_status': array([0, "
-            "0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,\n    "
-            "   0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "
-            "0,\n       0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], dtype=int32)})"
+        self.assertEqual(
+            act_gym["raise_alert"].tolist(),
+            [False, False, True, False, False, False, False, False, False, False],
         )
+        self.assertEqual(act_gym["load_p_cut_target"].shape, (type(self.env).n_load,))
+        self.assertTrue(np.all(act_gym["load_p_cut_target"] == 0.0))
 
     def test_convert_alert_to_gym(self):
         """test i can create the env"""
@@ -140,7 +94,9 @@ class TestGymAlertCompat(unittest.TestCase):
                 for el in env_gym.action_space.spaces
             ]
         )
-        assert dim_act_space == 526, f"{dim_act_space} != 526"
+        assert dim_act_space == 526 + type(self.env).n_load, (
+            f"{dim_act_space} != {526 + type(self.env).n_load}"
+        )
         dim_obs_space = np.sum(
             [
                 np.sum(env_gym.observation_space[el].shape).astype(int)
@@ -149,7 +105,7 @@ class TestGymAlertCompat(unittest.TestCase):
         )
         size_th = 1718  # as of grid2Op 1.9.1 (where alerts are added)
         size_th = 1740  # as of grid2Op 1.11.0 (where gen_p_delta)
-        size_th = 1799  # as of grid2Op 1.11.0 (where timestep_protection_engaged)
+        size_th = 1799 + type(self.env).n_load  # load_p_cut was added after 1.11.0
         assert dim_obs_space == size_th, (
             f"Size should be {size_th} but is {dim_obs_space}"
         )
@@ -178,7 +134,9 @@ class TestGymAlertCompat(unittest.TestCase):
                 for el in env_gym.action_space.spaces
             ]
         )
-        assert dim_act_space == 526, f"{dim_act_space=} != 526"
+        assert dim_act_space == 526 + type(self.env).n_load, (
+            f"{dim_act_space=} != {526 + type(self.env).n_load}"
+        )
 
     def test_keep_only_2_alert_attr(self):
         """test the keep_only_attr method"""

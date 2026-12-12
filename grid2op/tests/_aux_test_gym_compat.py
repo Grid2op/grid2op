@@ -143,14 +143,17 @@ class _AuxTestGymCompatModule:
                 for el in env_gym.action_space.spaces
             ]
         )
-        assert dim_act_space == 166, f"{dim_act_space} != 166"
+        expected_act_size = 166 + type(self.env).n_load
+        assert dim_act_space == expected_act_size, (
+            f"{dim_act_space} != {expected_act_size}"
+        )
         dim_obs_space = np.sum(
             [
                 np.sum(env_gym.observation_space[el].shape).astype(int)
                 for el in env_gym.observation_space.spaces
             ]
         )
-        size_th = 562  # as of grid2Op 1.11.0 (with obs.gen_p_delta + timestep_protection_engaged)
+        size_th = 562 + type(self.env).n_load  # includes load_p_cut, added after 1.11.0
         assert (
             dim_obs_space == size_th
         ), f"Size should be {size_th} but is {dim_obs_space}"
@@ -179,7 +182,10 @@ class _AuxTestGymCompatModule:
                 for el in env_gym.action_space.spaces
             ]
         )
-        assert dim_act_space == 89, f"{dim_act_space=} != 89"
+        expected_act_size = 89 + type(self.env).n_load
+        assert dim_act_space == expected_act_size, (
+            f"{dim_act_space=} != {expected_act_size}"
+        )
 
     def test_keep_only(self):
         """test the keep_only_attr method"""

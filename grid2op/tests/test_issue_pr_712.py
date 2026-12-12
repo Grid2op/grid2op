@@ -63,7 +63,8 @@ class TestIssue712(unittest.TestCase):
     def test_agent_correct_act_space(self):
         myagent = _CustomRandom(self.env.action_space)
         assert "_change_bus_vect" not in myagent.action_space._template_act.attr_list_vect
-        assert len(myagent.action_space._template_act.attr_list_vect) == 8  # change_bus should be deactivated
+        assert len(myagent.action_space._template_act.attr_list_vect) == 9
+        # change_bus is deactivated and load_p_cut_target adds one vector.
         
     
 if __name__ == "__main__":

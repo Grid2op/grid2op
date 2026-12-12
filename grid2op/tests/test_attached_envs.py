@@ -178,14 +178,17 @@ class TestL2RPN_CASE14_SANDBOX(unittest.TestCase):
 
     def test_action_space(self):
         assert issubclass(self.env.action_space.subtype, PlayableAction)
-        assert self.env.action_space.n == 166, f"{self.env.action_space.n} instead of 166"
+        expected_size = 166 + type(self.env).n_load
+        assert self.env.action_space.n == expected_size, (
+            f"{self.env.action_space.n} instead of {expected_size}"
+        )
 
     def test_observation_space(self):
         assert issubclass(self.env.observation_space.subtype, CompleteObservation)
         # size_th = 467
         # size_th = 473  # gen_delta
         # timestep_protection_engaged + theta_or/theta_ex/load/gen/storage
-        size_th = 473 + 20 + 2 * 20 + 11 + 6
+        size_th = 473 + 20 + 2 * 20 + 11 + 6 + type(self.env).n_load
         assert self.env.observation_space.n == size_th, (
             f"obs space size is {self.env.observation_space.n}," f"should be {size_th}"
         )
@@ -226,12 +229,15 @@ class TestL2RPN_CASE14_SANDBOX_DETACH(unittest.TestCase):
     def test_action_space(self):
         assert issubclass(self.env.action_space.subtype, PlayableAction)
         # 183 and not 166 because detachment automatically added in the Playable action
-        assert self.env.action_space.n == 183, f"{self.env.action_space.n} instead of 183"
+        expected_size = 183 + type(self.env).n_load
+        assert self.env.action_space.n == expected_size, (
+            f"{self.env.action_space.n} instead of {expected_size}"
+        )
 
     def test_observation_space(self):
         assert issubclass(self.env.observation_space.subtype, CompleteObservation)
         # timestep_protection_engaged + theta_or/theta_ex/load/gen/storage
-        size_th = 518 + 20 + 2 * 20 + 11 + 6
+        size_th = 518 + 20 + 2 * 20 + 11 + 6 + type(self.env).n_load
         assert self.env.observation_space.n == size_th, (
             f"obs space size is {self.env.observation_space.n}," f"should be {size_th}"
         )
@@ -277,7 +283,7 @@ class TestEDUC_CASE14_REDISP(unittest.TestCase):
         assert issubclass(self.env.observation_space.subtype, CompleteObservation)
         # size_th = 467
         # timestep_protection_engaged + theta_or/theta_ex/load/gen/storage
-        size_th = 473 + 20 + 2 * 20 + 11 + 6
+        size_th = 473 + 20 + 2 * 20 + 11 + 6 + type(self.env).n_load
         assert self.env.observation_space.n == size_th, (
             f"obs space size is {self.env.observation_space.n}," f"should be {size_th}"
         )
@@ -323,7 +329,7 @@ class TestEDUC_STORAGE(unittest.TestCase):
         assert issubclass(self.env.observation_space.subtype, CompleteObservation)
         # size_th = 475
         # timestep_protection_engaged + theta_or/theta_ex/load/gen/storage
-        size_th = 481 + 20 + 2 * 20 + 11 + 6 + 2
+        size_th = 481 + 20 + 2 * 20 + 11 + 6 + 2 + type(self.env).n_load
         assert self.env.observation_space.n == size_th, (
             f"obs space size is {self.env.observation_space.n}," f"should be {size_th}"
         )
