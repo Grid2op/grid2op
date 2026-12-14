@@ -114,6 +114,9 @@ Native multi agents support:
   took it, without any pmax or ramp check: now the dispatch respects them and the episode ends with an
   `ImpossibleRedispatching` error if the generators cannot follow. Grids without redispatching data and without
   storage units are not affected.
+- [FIXED] `Multifolder.sample_next_chronics` (and `MultifolderWithCache`) after `set_filter`: the next chronic
+  was taken at the position given by the sampled chronic's id instead of its position among the kept chronics,
+  so a filter on chronics whose ids are not 0, 1, ... played the wrong chronics (possibly always the same one).
 - [ADDED] configurable overcurrent protections (`grid2op.Environment.protection`): any number of protections
   per powerline, on the "or" and / or "ex" side, each with its own limit (in A), delay and in service status.
   They are set with `env.set_protections`, `env.add_protection`, `env.set_protection_in_service` or a
