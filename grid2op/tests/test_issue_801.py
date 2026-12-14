@@ -10,6 +10,7 @@ import unittest
 import warnings
 
 import grid2op
+import numpy as np
 
 from grid2op.Exceptions import AmbiguousAction
 
@@ -41,6 +42,19 @@ class TestIssue801(unittest.TestCase):
 
         with self.assertRaises(AmbiguousAction):
             act.set_line_status = [(0, -1.5)]
+
+    def test_vector_setter_rejects_fractional_values_across_numpy_dtypes(self):
+        for dtype in (np.float16, np.longdouble, object):
+            with self.subTest(dtype=dtype):
+                act = self.env.action_space()
+                original = act.load_set_bus.copy()
+                values = np.zeros(self.env.n_load, dtype=dtype)
+                values[0] = 1.5
+
+                with self.assertRaises(AmbiguousAction):
+                    act.load_set_bus = values
+
+                self.assertEqual(act.load_set_bus.tolist(), original.tolist())
 
     def test_whole_valued_float_values_are_still_accepted(self):
         act = self.env.action_space()
