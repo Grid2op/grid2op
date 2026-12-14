@@ -108,6 +108,39 @@ Native multi agents support:
 
 [1.12.7] - 2026-12-15
 -----------------------
+- [FIXED] issue #801: integer setters (`load_set_bus`, `set_line_status` and related properties)
+  no longer silently truncate fractional values; whole-number floats such as `2.0` remain valid.
+- [FIXED] issue #777: the change of the loads made by an action through its `"injection"` key (`load_p`)
+  is now compensated by the dispatch (new `"load"` source in `grid2op.Environment.dispatch.dispatch_contributions`,
+  computed by `grid2op.Environment.dispatch.LoadInjectionModule`). Before, the slack generator(s) silently
+  took it, without any pmax or ramp check: now the dispatch respects them and the episode ends with an
+  `ImpossibleRedispatching` error if the generators cannot follow. Grids without redispatching data and without
+  storage units are not affected.
+- [FIXED] `Multifolder.sample_next_chronics` (and `MultifolderWithCache`) after `set_filter`: the next chronic
+  was taken at the position given by the sampled chronic's id instead of its position among the kept chronics,
+  so a filter on chronics whose ids are not 0, 1, ... played the wrong chronics (possibly always the same one).
+- [ADDED] configurable overcurrent protections (`grid2op.Environment.protection`): any number of protections
+  per powerline, on the "or" and / or "ex" side, each with its own limit (in A), delay and in service status.
+  They are set with `env.set_protections`, `env.add_protection`, `env.set_protection_in_service` or a
+  `protections.json` file in the environment directory, and are carried to `env.copy`, `obs.simulate`,
+  `obs.get_forecast_env` and the runner. The protections of the same side of a powerline must be consistent
+  (different limits, different delays, a higher limit needs a strictly lower delay); the one with the lowest
+  limit is the "reference" protection of this side.
+- [ADDED] new parameter `PROTECTION_THRESHOLD`: a protection is engaged when the current on its side is
+  above `PROTECTION_THRESHOLD * limit` (whatever its delay)
+- [ADDED] "legacy" protections, used when none are given: they reproduce exactly the previous behaviour from
+  the thermal limits, `HARD_OVERFLOW_THRESHOLD`, `SOFT_OVERFLOW_THRESHOLD` and `NB_TIMESTEP_OVERFLOW_ALLOWED`
+  (see `grid2op.Environment.protection.legacy_from_parameters` for the mapping), and
+  `env.init_protection_legacy(parameters=None)` to go back to them
+- [ADDED] in the observation (not in its vector representation): `rho_or`, `rho_ex` (current divided by the limit
+  of the reference protection of each side), `timestep_protection_engaged_or` / `_ex`,
+  `time_before_protection_trip` (and `_or` / `_ex`: number of steps before a protection disconnects
+  the powerline if the currents stay the same), `protection_counters`, `protection_steps_before_trip`,
+  `protection_line_id` and `protection_side`
+- [ADDED] `Backend.get_line_flow_ex` and `Backend.get_line_flows_both_sides` (with default implementations)
+- [UPDATED] `obs.rho` is the maximum of `obs.rho_or` and `obs.rho_ex` (unchanged with the legacy protections),
+  `obs.timestep_overflow` counts the steps with `rho > 1` and `obs.timestep_protection_engaged` is the maximum
+  counter of the protections of each powerline (both unchanged with the legacy protections)
 - [BREAKING] no protection acts on the initial state of the grid (the step performed by `env.reset`):
   previously a powerline above `HARD_OVERFLOW_THRESHOLD` was disconnected in the observation returned by
   `env.reset`, now it is disconnected (if still above) at the first `env.step`

@@ -5056,11 +5056,22 @@ class BaseAction(GridObjects):
                 )
             el_id, new_bus = values
             try:
-                new_bus = int(new_bus)
+                converted_new_bus = int(new_bus)
             except Exception as exc_:
                 raise AmbiguousAction(
                     f'new_bus should be convertible to integer, you provided {type(new_bus)}'
                 ) from exc_
+            try:
+                is_whole_number = isinstance(new_bus, str) or bool(
+                    new_bus == converted_new_bus
+                )
+            except Exception:
+                is_whole_number = False
+            if not is_whole_number:
+                raise AmbiguousAction(
+                    f"new_bus should be a whole number, you provided {new_bus!r}"
+                )
+            new_bus = converted_new_bus
 
             if new_bus < min_val:
                 raise AmbiguousAction(
