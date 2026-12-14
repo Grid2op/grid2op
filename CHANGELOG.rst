@@ -174,6 +174,10 @@ Native multi agents support:
   actions were considered equal
 - [FIXED] `WeightedRandomOpponent` without `rho_normalization` raised a `TypeError` at its first attack: the
   default normalization was an array of strings built from the line names. It is now an array of ones.
+- [FIXED] modifying an action in place (property setters such as `act.redispatch`, `act.set_bus` or
+  `act.line_or_change_bus`, `act += other`, `act.remove_change()` or `act.remove_line_status_from_topo()`)
+  did not invalidate its cached vector, so a later `act.to_vect()` could return the vector of the action
+  before the change (the cached topological impact was stale as well). Only `act.update(...)` reset them.
 - [FIXED] `ScoreL2RPN2020` (and the scores built on it) reused the cached reference statistics computed with
   another score function (`scores_func`), so the agent and the references were not scored with the same
   function. The statistics are now recomputed when the score function differs from the one saved with them.
