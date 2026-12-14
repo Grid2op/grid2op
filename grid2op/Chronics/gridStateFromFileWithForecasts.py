@@ -24,11 +24,8 @@ class GridStateFromFileWithForecasts(GridStateFromFile):
     """
     An extension of :class:`GridStateFromFile` that implements the "forecast" functionality.
 
-    Forecast are also read from a file. For this class, only 1 forecast per timestep is read. The "forecast"
-    present in the file at row $i$ is the one available at the corresponding time step, so valid for the grid state
-    at the next time step.
-
-    To have more advanced forecasts, this class could be overridden.
+    Each forecast file groups rows by time step, with one row per horizon
+    in ``h_forecast`` order. :meth:`split_and_save` preserves these groups.
 
     Attributes
     ----------
@@ -319,7 +316,7 @@ class GridStateFromFileWithForecasts(GridStateFromFile):
           1. Is the time stamp of the forecast
           2. An :class:`grid2op.BaseAction` representing the modification of the powergrid after the forecast.
 
-        For this class, only the forecast of the next time step is given, and only for the injections and maintenance.
+        Forecasts are returned in the order of the horizons in ``h_forecast``.
 
         Returns
         -------
@@ -356,20 +353,21 @@ class GridStateFromFileWithForecasts(GridStateFromFile):
         return self.path
 
     def _init_res_split(self, nb_rows):
+        res = super()._init_res_split(nb_rows)
+        n_forecasts = nb_rows * self._nb_forecast
         res_load_p_f = None
         res_load_q_f = None
         res_prod_p_f = None
         res_prod_v_f = None
         if self.prod_p_forecast is not None:
-            res_prod_p_f = np.zeros((nb_rows, self.n_gen), dtype=dt_float)
+            res_prod_p_f = np.zeros((n_forecasts, self.n_gen), dtype=dt_float)
         if self.prod_v_forecast is not None:
-            res_prod_v_f = np.zeros((nb_rows, self.n_gen), dtype=dt_float)
+            res_prod_v_f = np.zeros((n_forecasts, self.n_gen), dtype=dt_float)
         if self.load_p_forecast is not None:
-            res_load_p_f = np.zeros((nb_rows, self.n_load), dtype=dt_float)
+            res_load_p_f = np.zeros((n_forecasts, self.n_load), dtype=dt_float)
         if self.load_q_forecast is not None:
-            res_load_q_f = np.zeros((nb_rows, self.n_load), dtype=dt_float)
-            
-        res = super()._init_res_split(nb_rows)
+            res_load_q_f = np.zeros((n_forecasts, self.n_load), dtype=dt_float)
+
         res += tuple(
             [res_prod_p_f, res_prod_v_f, res_load_p_f, res_load_q_f]
         )
@@ -384,14 +382,19 @@ class GridStateFromFileWithForecasts(GridStateFromFile):
             res_load_q_f
         ) = arrays
         super()._update_res_split(i, tmp, *args_super)
+        n = self._nb_forecast
+        start = tmp.current_index * n
+        # Index -1 selects the last step, as in the base reader.
+        source = range(start, start + n)
+        target = slice(i * n, (i + 1) * n)
         if res_prod_p_f is not None:
-            res_prod_p_f[i, :] = tmp._extract_array("prod_p_forecast")
+            res_prod_p_f[target] = tmp.prod_p_forecast[source]
         if res_prod_v_f is not None:
-            res_prod_v_f[i, :] = tmp._extract_array("prod_v_forecast")
+            res_prod_v_f[target] = tmp.prod_v_forecast[source]
         if res_load_p_f is not None:
-            res_load_p_f[i, :] = tmp._extract_array("load_p_forecast")
+            res_load_p_f[target] = tmp.load_p_forecast[source]
         if res_load_q_f is not None:
-            res_load_q_f[i, :] = tmp._extract_array("load_q_forecast")
+            res_load_q_f[target] = tmp.load_q_forecast[source]
 
     def _clean_arrays(self, i, *arrays):
         (
@@ -402,14 +405,15 @@ class GridStateFromFileWithForecasts(GridStateFromFile):
             res_load_q_f
         ) = arrays
         res = super()._clean_arrays(i, *args_super)
+        n_forecasts = i * self._nb_forecast
         if res_prod_p_f is not None:
-            res_prod_p_f = res_prod_p_f[:i, :]
+            res_prod_p_f = res_prod_p_f[:n_forecasts, :]
         if res_prod_v_f is not None:
-            res_prod_v_f = res_prod_v_f[:i, :]
+            res_prod_v_f = res_prod_v_f[:n_forecasts, :]
         if res_load_p_f is not None:
-            res_load_p_f = res_load_p_f[:i, :]
+            res_load_p_f = res_load_p_f[:n_forecasts, :]
         if res_load_q_f is not None:
-            res_load_q_f = res_load_q_f[:i, :]
+            res_load_q_f = res_load_q_f[:n_forecasts, :]
             
         res += tuple(
             [res_prod_p_f, res_prod_v_f, res_load_p_f, res_load_q_f]

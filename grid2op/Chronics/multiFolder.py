@@ -744,13 +744,7 @@ class Multifolder(GridValue):
             id_this_chron = os.path.split(subpath)[-1]
             if not id_this_chron in datetime_beg:
                 continue
-            tmp = self.gridvalueClass(
-                time_interval=self.time_interval,
-                sep=self.sep,
-                path=subpath,
-                max_iter=self._max_iter,
-                chunk_size=self.chunk_size,
-            )
+            tmp = self._get_nex_data(subpath)
             seed_chronics = None
             if self.seed is not None:
                 max_int = np.iinfo(dt_int).max
