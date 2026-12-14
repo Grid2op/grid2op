@@ -5062,7 +5062,7 @@ class BaseAction(GridObjects):
                     f'new_bus should be convertible to integer, you provided {type(new_bus)}'
                 ) from exc_
             try:
-                is_whole_number = isinstance(new_bus, str) or bool(
+                is_whole_number = isinstance(new_bus, (str, bytes)) or bool(
                     new_bus == converted_new_bus
                 )
             except Exception:

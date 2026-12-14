@@ -12,6 +12,7 @@ import warnings
 import grid2op
 import numpy as np
 
+from grid2op.dtypes import dt_float
 from grid2op.Exceptions import AmbiguousAction
 
 
@@ -44,7 +45,7 @@ class TestIssue801(unittest.TestCase):
             act.set_line_status = [(0, -1.5)]
 
     def test_vector_setter_rejects_fractional_values_across_numpy_dtypes(self):
-        for dtype in (np.float16, np.longdouble, object):
+        for dtype in (np.float16, np.float32, np.float64, np.longdouble, object):
             with self.subTest(dtype=dtype):
                 act = self.env.action_space()
                 original = act.load_set_bus.copy()
@@ -56,6 +57,17 @@ class TestIssue801(unittest.TestCase):
 
                 self.assertEqual(act.load_set_bus.tolist(), original.tolist())
 
+                whole_values = np.zeros(self.env.n_load, dtype=dtype)
+                whole_values[0] = 1.0
+                # The vector API already rejects these floating dtypes,
+                # including longdouble on platforms where it aliases float64.
+                if whole_values.dtype in (np.dtype(dt_float), np.dtype(np.float64)):
+                    with self.assertRaises(AmbiguousAction):
+                        act.load_set_bus = whole_values
+                else:
+                    act.load_set_bus = whole_values
+                    self.assertEqual(act.load_set_bus[0], 1)
+
     def test_whole_valued_float_values_are_still_accepted(self):
         act = self.env.action_space()
 
@@ -64,6 +76,13 @@ class TestIssue801(unittest.TestCase):
 
         self.assertEqual(act.load_set_bus[0], 2)
         self.assertEqual(act.set_line_status[0], -1)
+
+    def test_bus_setter_still_accepts_numeric_bytes(self):
+        act = self.env.action_space()
+
+        act.load_set_bus = [(0, b"2")]
+
+        self.assertEqual(act.load_set_bus[0], 2)
 
 
 if __name__ == "__main__":
