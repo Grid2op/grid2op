@@ -66,13 +66,13 @@ class ScoreL2RPN2020(object):
 
     .. warning::
 
-        The triggering (or not) of the recomputation of the statistics is not perfect for now.
-        We recommend you to use always
-        the same seeds (`env_seeds` and `agent_seeds` key word argument of this functions)
-        and the same parameters (`env.parameters`) when using a given environments.
+        The statistics are recomputed when more scenarios or steps are asked than were computed, or
+        when the score function, the seeds (`env_seeds` and `agent_seeds` key word arguments of this
+        function) or the parameters (`env.parameters`) differ from those they were computed with.
+        `NO_OVERFLOW_DISCONNECTION` is not compared for the do nothing statistics, so that an agent
+        run without overflow disconnection can be scored against the do nothing run with it.
 
-        You might need to clean it manually if you change
-        one of theses things by calling :func:`ScoreL2RPN2020.clear_all()` function .
+        You can also clean them manually by calling :func:`ScoreL2RPN2020.clear_all()` function .
 
     """
 
@@ -106,6 +106,9 @@ class ScoreL2RPN2020(object):
         self.scores_func = scores_func
 
         # check if i need to compute stat for do nothing
+        # NO_OVERFLOW_DISCONNECTION is not compared for these: an agent run without overflow
+        # disconnection (as the reconnection agent of the 80 points) can then be scored against the
+        # do nothing run with it
         self.stat_dn = EpisodeStatistics(self.env, self.NAME_DN)
         self._recomputed_dn = self._init_stat(
             self.stat_dn,
@@ -113,6 +116,7 @@ class ScoreL2RPN2020(object):
             computed_scenarios,
             nb_process_stats=nb_process_stats,
             score_names=score_names,
+            params_not_compared=("NO_OVERFLOW_DISCONNECTION",),
         )
 
         # check if i need to compute that for do nothing without overflow disconnection
@@ -142,6 +146,7 @@ class ScoreL2RPN2020(object):
         nb_process_stats=1,
         agent=None,
         score_names=None,
+        params_not_compared=(),
     ):
         """will check if the statistics need to be computed"""
         need_recompute = True
@@ -172,8 +177,27 @@ class ScoreL2RPN2020(object):
             for key, val in asked.items():
                 need_recompute = need_recompute or metadata.get(key) != val
 
-            # TODO check for the seeds here too
-            # TODO check for the parameters too...
+            # i need to recompute if the statistics were computed with other seeds or parameters
+            # (written as EpisodeStatistics.compute writes them in the metadata)
+            asked_settings = stat._fill_metadata(
+                agent,
+                parameters if parameters is not None else self.env.parameters,
+                self.max_step,
+                self.agent_seeds,
+                self.env_seeds,
+            )
+            for key in ["env_seeds", "agent_seeds"]:
+                asked_seeds = asked_settings[key]
+                saved_seeds = metadata.get(key)
+                if asked_seeds is not None and saved_seeds is not None:
+                    # fewer scenarios may be asked: only their seeds are compared
+                    saved_seeds = saved_seeds[: len(asked_seeds)]
+                need_recompute = need_recompute or asked_seeds != saved_seeds
+            saved_params = {k: v for k, v in metadata.get("parameters", {}).items()
+                            if k not in params_not_compared}
+            asked_params = {k: v for k, v in asked_settings["parameters"].items()
+                            if k not in params_not_compared}
+            need_recompute = need_recompute or saved_params != asked_params
 
         if need_recompute:
             # i need to compute it
