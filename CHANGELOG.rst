@@ -108,37 +108,6 @@ Native multi agents support:
 
 [1.12.7] - 2026-12-15
 -----------------------
-- [FIXED] issue #777: the change of the loads made by an action through its `"injection"` key (`load_p`)
-  is now compensated by the dispatch (new `"load"` source in `grid2op.Environment.dispatch.dispatch_contributions`,
-  computed by `grid2op.Environment.dispatch.LoadInjectionModule`). Before, the slack generator(s) silently
-  took it, without any pmax or ramp check: now the dispatch respects them and the episode ends with an
-  `ImpossibleRedispatching` error if the generators cannot follow. Grids without redispatching data and without
-  storage units are not affected.
-- [FIXED] `Multifolder.sample_next_chronics` (and `MultifolderWithCache`) after `set_filter`: the next chronic
-  was taken at the position given by the sampled chronic's id instead of its position among the kept chronics,
-  so a filter on chronics whose ids are not 0, 1, ... played the wrong chronics (possibly always the same one).
-- [ADDED] configurable overcurrent protections (`grid2op.Environment.protection`): any number of protections
-  per powerline, on the "or" and / or "ex" side, each with its own limit (in A), delay and in service status.
-  They are set with `env.set_protections`, `env.add_protection`, `env.set_protection_in_service` or a
-  `protections.json` file in the environment directory, and are carried to `env.copy`, `obs.simulate`,
-  `obs.get_forecast_env` and the runner. The protections of the same side of a powerline must be consistent
-  (different limits, different delays, a higher limit needs a strictly lower delay); the one with the lowest
-  limit is the "reference" protection of this side.
-- [ADDED] new parameter `PROTECTION_THRESHOLD`: a protection is engaged when the current on its side is
-  above `PROTECTION_THRESHOLD * limit` (whatever its delay)
-- [ADDED] "legacy" protections, used when none are given: they reproduce exactly the previous behaviour from
-  the thermal limits, `HARD_OVERFLOW_THRESHOLD`, `SOFT_OVERFLOW_THRESHOLD` and `NB_TIMESTEP_OVERFLOW_ALLOWED`
-  (see `grid2op.Environment.protection.legacy_from_parameters` for the mapping), and
-  `env.init_protection_legacy(parameters=None)` to go back to them
-- [ADDED] in the observation (not in its vector representation): `rho_or`, `rho_ex` (current divided by the limit
-  of the reference protection of each side), `timestep_protection_engaged_or` / `_ex`,
-  `time_before_protection_trip` (and `_or` / `_ex`: number of steps before a protection disconnects
-  the powerline if the currents stay the same), `protection_counters`, `protection_steps_before_trip`,
-  `protection_line_id` and `protection_side`
-- [ADDED] `Backend.get_line_flow_ex` and `Backend.get_line_flows_both_sides` (with default implementations)
-- [UPDATED] `obs.rho` is the maximum of `obs.rho_or` and `obs.rho_ex` (unchanged with the legacy protections),
-  `obs.timestep_overflow` counts the steps with `rho > 1` and `obs.timestep_protection_engaged` is the maximum
-  counter of the protections of each powerline (both unchanged with the legacy protections)
 - [BREAKING] no protection acts on the initial state of the grid (the step performed by `env.reset`):
   previously a powerline above `HARD_OVERFLOW_THRESHOLD` was disconnected in the observation returned by
   `env.reset`, now it is disconnected (if still above) at the first `env.step`
@@ -161,11 +130,15 @@ Native multi agents support:
   `obs.thermal_limit` return the limits of the reference protections
 - [DEPRECATION] `Backend.get_thermal_limit`, `Backend.get_relative_flow` and `Backend.get_line_overflow` are no
   longer used by the environment
-- [ADDED] `shunt_p`, `shunt_q` and `shunt_bus` properties on the actions to modify the shunts (when the backend
-  supports them and the action type allows it), similar to `redispatch` or `load_set_bus` (partially addresses issue #425)
-- [ADDED] `grid2op.Action.ShuntAction`, a playable action type that only allows to modify the shunts
-- [ADDED] the `"shunt_p"`, `"shunt_q"` and `"shunt_bus"` keys in `BoxGymActSpace` and the `"_shunt_p"`,
-  `"_shunt_q"`, `"_shunt_v"` and `"_shunt_bus"` keys in `BoxGymObsSpace`
+- [FIXED] issue #777: the change of the loads made by an action through its `"injection"` key (`load_p`)
+  is now compensated by the dispatch (new `"load"` source in `grid2op.Environment.dispatch.dispatch_contributions`,
+  computed by `grid2op.Environment.dispatch.LoadInjectionModule`). Before, the slack generator(s) silently
+  took it, without any pmax or ramp check: now the dispatch respects them and the episode ends with an
+  `ImpossibleRedispatching` error if the generators cannot follow. Grids without redispatching data and without
+  storage units are not affected.
+- [FIXED] `Multifolder.sample_next_chronics` (and `MultifolderWithCache`) after `set_filter`: the next chronic
+  was taken at the position given by the sampled chronic's id instead of its position among the kept chronics,
+  so a filter on chronics whose ids are not 0, 1, ... played the wrong chronics (possibly always the same one).
 - [FIXED] `PandaPowerBackend.apply_action` raised a numpy `ValueError` when an action changed the bus of
   several shunts, but not all of them (grids with only one shunt were not affected)
 - [FIXED] the default (`Dict`) action space of `GymEnv` (`GymActionSpace`) did not contain the shunts, even when
@@ -191,6 +164,30 @@ Native multi agents support:
 - [FIXED] issue #792 (first point): the 100 points anchor of `ScoreL2RPN2020` (and of `ScoreICAPS2021`,
   `ScoreL2RPN2022` and `ScoreL2RPN2023`, which reuse it) read the load where it should read the production, so
   the losses it is built on were always 0. Scores near the top of the range change.
+- [ADDED] configurable overcurrent protections (`grid2op.Environment.protection`): any number of protections
+  per powerline, on the "or" and / or "ex" side, each with its own limit (in A), delay and in service status.
+  They are set with `env.set_protections`, `env.add_protection`, `env.set_protection_in_service` or a
+  `protections.json` file in the environment directory, and are carried to `env.copy`, `obs.simulate`,
+  `obs.get_forecast_env` and the runner. The protections of the same side of a powerline must be consistent
+  (different limits, different delays, a higher limit needs a strictly lower delay); the one with the lowest
+  limit is the "reference" protection of this side.
+- [ADDED] new parameter `PROTECTION_THRESHOLD`: a protection is engaged when the current on its side is
+  above `PROTECTION_THRESHOLD * limit` (whatever its delay)
+- [ADDED] "legacy" protections, used when none are given: they reproduce exactly the previous behaviour from
+  the thermal limits, `HARD_OVERFLOW_THRESHOLD`, `SOFT_OVERFLOW_THRESHOLD` and `NB_TIMESTEP_OVERFLOW_ALLOWED`
+  (see `grid2op.Environment.protection.legacy_from_parameters` for the mapping), and
+  `env.init_protection_legacy(parameters=None)` to go back to them
+- [ADDED] in the observation (not in its vector representation): `rho_or`, `rho_ex` (current divided by the limit
+  of the reference protection of each side), `timestep_protection_engaged_or` / `_ex`,
+  `time_before_protection_trip` (and `_or` / `_ex`: number of steps before a protection disconnects
+  the powerline if the currents stay the same), `protection_counters`, `protection_steps_before_trip`,
+  `protection_line_id` and `protection_side`
+- [ADDED] `Backend.get_line_flow_ex` and `Backend.get_line_flows_both_sides` (with default implementations)
+- [ADDED] `shunt_p`, `shunt_q` and `shunt_bus` properties on the actions to modify the shunts (when the backend
+  supports them and the action type allows it), similar to `redispatch` or `load_set_bus` (partially addresses issue #425)
+- [ADDED] `grid2op.Action.ShuntAction`, a playable action type that only allows to modify the shunts
+- [ADDED] the `"shunt_p"`, `"shunt_q"` and `"shunt_bus"` keys in `BoxGymActSpace` and the `"_shunt_p"`,
+  `"_shunt_q"`, `"_shunt_v"` and `"_shunt_bus"` keys in `BoxGymObsSpace`
 - [ADDED] `grid2op.Opponent.LookaheadLineOpponent`: disconnects the attackable line whose simulated
   disconnection (on the backend of `obs.get_simulator()`, set to the grid state of the current observation) gives
   the highest maximum usage rate. It uses the attack timing of `WeightedRandomOpponent` and no random number to
@@ -200,6 +197,9 @@ Native multi agents support:
 - [IMPROVED] `WeightedRandomOpponent` accepts `independent_timing=True` in `kwargs_opponent`: the attack times
   are then drawn from a dedicated random generator, so opponents that only differ in how they choose the line
   attack at the same steps of a seeded episode. The default (`False`) keeps the previous behaviour.
+- [UPDATED] `obs.rho` is the maximum of `obs.rho_or` and `obs.rho_ex` (unchanged with the legacy protections),
+  `obs.timestep_overflow` counts the steps with `rho > 1` and `obs.timestep_protection_engaged` is the maximum
+  counter of the protections of each powerline (both unchanged with the legacy protections)
 
 [1.12.6] - 2026-10-13
 -----------------------
