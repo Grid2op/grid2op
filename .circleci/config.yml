@@ -401,12 +401,15 @@ jobs:
 
     upload_coverage:
         executor: grid2op-executor
+        resource_class: large
         steps:
-            - checkout
+            # the default checkout is a blobless clone: the git blame of SonarScanner (JGit) cannot fetch
+            # the missing file contents on demand and fails with "MissingObjectException: Missing blob"
+            - checkout:
+                method: full
             - run:
-                name: Fetch full git history for SonarScanner SCM blame
+                name: Fetch the other branches for SonarScanner
                 command: |
-                    git fetch --unshallow || true
                     # SonarQube Cloud computes the "new code" of a pull request against its target branch
                     git fetch origin '+refs/heads/*:refs/remotes/origin/*'
             - attach_workspace:
@@ -463,15 +466,15 @@ jobs:
                     unzip -q sonar-scanner.zip
                     # the linux-x64 distribution already embeds a JRE: no need to download one from the server
                     # The JVMs see the host (dozens of CPUs, tens of GB) and not the limits of this container
-                    # (medium: 2 CPUs, 4 GB), so they size their heap and thread pools for the host and the
+                    # (large: 4 CPUs, 8 GB), so they size their heap and thread pools for the host and the
                     # container runs out of memory. Cap them explicitly: SONAR_SCANNER_OPTS is the launcher JVM,
                     # sonar.scanner.javaOpts the JVM running the analysis.
-                    export SONAR_SCANNER_OPTS="-Xmx512m -XX:ActiveProcessorCount=2"
+                    export SONAR_SCANNER_OPTS="-Xmx512m -XX:ActiveProcessorCount=4"
                     ./sonar-scanner-8.1.0.6389-linux-x64/bin/sonar-scanner \
                         -Dsonar.token="$SONAR_TOKEN" \
                         -Dsonar.host.url=https://sonarcloud.io \
                         -Dsonar.scanner.skipJreProvisioning=true \
-                        -Dsonar.scanner.javaOpts="-Xmx2g -XX:ActiveProcessorCount=2" \
+                        -Dsonar.scanner.javaOpts="-Xmx4g -XX:ActiveProcessorCount=4" \
                         -Dsonar.organization=grid2op \
                         -Dsonar.projectKey=Grid2op_grid2op \
                         -Dsonar.python.coverage.reportPaths=/tmp/coverage.xml
