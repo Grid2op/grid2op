@@ -106,7 +106,7 @@ Native multi agents support:
 - add detachment
 - add change_bus / set_bus
 
-[1.12.7] - 2026-xx-xx
+[1.12.7] - 2026-12-15
 -----------------------
 - [FIXED] issue #777: the change of the loads made by an action through its `"injection"` key (`load_p`)
   is now compensated by the dispatch (new `"load"` source in `grid2op.Environment.dispatch.dispatch_contributions`,
