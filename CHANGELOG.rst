@@ -106,7 +106,7 @@ Native multi agents support:
 - add detachment
 - add change_bus / set_bus
 
-[1.12.7] - 2026-12-15
+[1.13.0] - 2026-12-15
 -----------------------
 - [BREAKING] no protection acts on the initial state of the grid (the step performed by `env.reset`):
   previously a powerline above `HARD_OVERFLOW_THRESHOLD` was disconnected in the observation returned by

@@ -11,7 +11,7 @@
 Grid2Op a testbed platform to model sequential decision making in power systems.
 """
 
-__version__ = '1.12.7'  # pragma: no cover
+__version__ = '1.13.0'  # pragma: no cover
 
 __all__ = [
     "Action",

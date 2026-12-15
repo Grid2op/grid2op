@@ -739,7 +739,7 @@ with the key `redispatch_solver`.
 Overcurrent protections
 --------------------------
 
-.. versionadded:: 1.12.7
+.. versionadded:: 1.13.0
 
 At each step, after the power flow, the environment emulates the overcurrent protections of the powerlines:
 a powerline whose protection *trips* is disconnected, the power flow is computed again and so on until no

@@ -1116,7 +1116,7 @@ class Environment(BaseEnv):
               the episode will start
             - "max step" (grid2op >= 1.10.3) : maximum number of steps allowed for the episode
             - "thermal limit" (grid2op >= 1.11.0): which thermal limit to use for this episode 
-              (and the next ones, until they are changed). Deprecated since grid2op 1.12.7: it only
+              (and the next ones, until they are changed). Deprecated since grid2op 1.13.0: it only
               changes the legacy protections, see :func:`grid2op.Environment.BaseEnv.set_thermal_limit`.
             - "init datetime": which time stamp is used in the first observation of the episode.
             

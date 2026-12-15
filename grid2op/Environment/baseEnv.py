@@ -1895,7 +1895,7 @@ class BaseEnv(GridObjects, RandomObject, ABC):
         """
         Set the thermal limit effectively.
 
-        .. deprecated:: 1.12.7
+        .. deprecated:: 1.13.0
             The thermal limits are only used to build the "legacy" protections (see
             :func:`BaseEnv.init_protection_legacy`): with them, the thermal limit is the limit of the reference
             protection of each powerline. With custom protections (:func:`BaseEnv.set_protections`) this function
@@ -2419,7 +2419,7 @@ class BaseEnv(GridObjects, RandomObject, ABC):
         """
         Get the current thermal limit in amps registered for the environment.
 
-        .. deprecated:: 1.12.7
+        .. deprecated:: 1.13.0
             It returns, for each powerline, the limit of the reference protection of its "or" side (of its "ex"
             side if there is no protection on the "or" side, ``inf`` if it has no protection), see
             :mod:`grid2op.Environment.protection`. With the legacy protections it is the thermal limit, as before.
@@ -2592,7 +2592,7 @@ class BaseEnv(GridObjects, RandomObject, ABC):
         The change is immediate (it does not wait for the next `reset`) and all the counters
         are set to 0. It also applies to `obs.simulate` and `obs.get_forecast_env`.
 
-        .. versionadded:: 1.12.7
+        .. versionadded:: 1.13.0
 
         Parameters
         ----------
@@ -2650,7 +2650,7 @@ class BaseEnv(GridObjects, RandomObject, ABC):
 
         The counters are set to 0.
 
-        .. versionadded:: 1.12.7
+        .. versionadded:: 1.13.0
 
         Parameters
         ----------
@@ -2709,7 +2709,7 @@ class BaseEnv(GridObjects, RandomObject, ABC):
         they were the default ones, they stay built from the forecast parameters (see
         :func:`grid2op.Observation.BaseObservation.change_forecast_parameters`), frozen at their current value.
 
-        .. versionadded:: 1.12.7
+        .. versionadded:: 1.13.0
 
         Parameters
         ----------
@@ -2777,7 +2777,7 @@ class BaseEnv(GridObjects, RandomObject, ABC):
         ``NB_TIMESTEP_OVERFLOW_ALLOWED`` is above 0) or a mask such as
         ``env.get_protection_config().line_id == i`` do not depend on it.
 
-        .. versionadded:: 1.12.7
+        .. versionadded:: 1.13.0
 
         Parameters
         ----------
@@ -2828,7 +2828,7 @@ class BaseEnv(GridObjects, RandomObject, ABC):
         """Return the protections currently used, as a list of
         :class:`grid2op.Environment.protection.Protection`.
 
-        .. versionadded:: 1.12.7
+        .. versionadded:: 1.13.0
         """
         self._check_protections_usable()
         return self._protection_config.to_protections()
@@ -2836,7 +2836,7 @@ class BaseEnv(GridObjects, RandomObject, ABC):
     def get_protection_config(self) -> ProtectionConfig:
         """Return a copy of the current :class:`grid2op.Environment.protection.ProtectionConfig`.
 
-        .. versionadded:: 1.12.7
+        .. versionadded:: 1.13.0
         """
         self._check_protections_usable()
         return self._protection_config.copy()
@@ -2845,7 +2845,7 @@ class BaseEnv(GridObjects, RandomObject, ABC):
         """Return (a copy of) the counter of each protection: the number of consecutive steps
         it has been engaged.
 
-        .. versionadded:: 1.12.7
+        .. versionadded:: 1.13.0
         """
         self._check_protections_usable()
         return self._protection_state.counter.copy()

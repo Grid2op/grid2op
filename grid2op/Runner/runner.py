@@ -459,21 +459,21 @@ class Runner(object):
         thermal_limit_a: ``numpy.ndarray``
             The thermal limit for the environment (if any).
 
-            .. deprecated:: 1.12.7
+            .. deprecated:: 1.13.0
                 Only used by the legacy protections, see :func:`grid2op.Environment.BaseEnv.set_thermal_limit`.
 
         protections: :class:`grid2op.Environment.protection.ProtectionConfig`
             The overcurrent protections of the environment, if they are not built from the
             parameters (see :func:`grid2op.Environment.BaseEnv.set_protections`).
 
-            .. versionadded:: 1.12.7
+            .. versionadded:: 1.13.0
 
         protections_in_service: ``numpy.ndarray``, dtype: bool
             The operational status of the default protections (built from the parameters), if some of them
             are out of service (see :func:`grid2op.Environment.BaseEnv.set_protection_in_service`). Ignored with
             custom protections, which carry their own status.
 
-            .. versionadded:: 1.12.7
+            .. versionadded:: 1.13.0
 
         voltagecontrolerClass: :class:`grid2op.VoltageControler.ControlVoltageFromFile`, optional
             The controler that will change the voltage setpoints of the generators.

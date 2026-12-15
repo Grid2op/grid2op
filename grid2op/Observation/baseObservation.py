@@ -151,7 +151,7 @@ class BaseObservation(GridObjects):
         The capacity of each powerline. It is defined at the observed current flow divided by the thermal limit of each
         powerline (no unit)
 
-        .. versionchanged:: 1.12.7
+        .. versionchanged:: 1.13.0
             It is the maximum of :attr:`BaseObservation.rho_or` and :attr:`BaseObservation.rho_ex`: the current on
             each side divided by the limit of the reference protection of this side. With the legacy protections
             (built from the thermal limits) it is unchanged: ``a_or / thermal_limit``.
@@ -167,7 +167,7 @@ class BaseObservation(GridObjects):
     timestep_overflow: :class:`numpy.ndarray`, dtype:int
         Gives the number of time steps since a powerline is in overflow.
 
-        .. versionchanged:: 1.12.7
+        .. versionchanged:: 1.13.0
             A powerline is in overflow when :attr:`BaseObservation.rho` is strictly above 1 (on any of its sides).
             It does not depend on the protections, only on the limits of the reference protections.
 
@@ -181,14 +181,14 @@ class BaseObservation(GridObjects):
         
         In that case it counts the consecutive steps for which `flow > limit * SOFT_OVERFLOW_THRESHOLD`
 
-        .. versionchanged:: 1.12.7
+        .. versionchanged:: 1.13.0
             It is the maximum, over the protections in service of each powerline, of
             :attr:`BaseObservation.protection_counters`. With the legacy protections it is unchanged.
             With several delayed protections on the same powerline it does not tell when the powerline
             will be disconnected: use :attr:`BaseObservation.time_before_protection_trip` instead.
 
     rho_or: :class:`numpy.ndarray`, dtype:float
-        .. versionadded:: 1.12.7
+        .. versionadded:: 1.13.0
 
         Relative loading of the "or" side of each powerline: ``a_or`` divided by the limit of the reference
         protection of this side (the protection with the lowest limit, see
@@ -198,23 +198,23 @@ class BaseObservation(GridObjects):
         ``a_or / thermal_limit``, the historical `rho`.
 
     rho_ex: :class:`numpy.ndarray`, dtype:float
-        .. versionadded:: 1.12.7
+        .. versionadded:: 1.13.0
 
         Same as :attr:`BaseObservation.rho_or` for the "ex" side (0 when there is no protection on this side).
 
     timestep_protection_engaged_or: :class:`numpy.ndarray`, dtype:int
-        .. versionadded:: 1.12.7
+        .. versionadded:: 1.13.0
 
         For each powerline, the maximum of the :attr:`BaseObservation.protection_counters` of the protections in
         service placed on its "or" side.
 
     timestep_protection_engaged_ex: :class:`numpy.ndarray`, dtype:int
-        .. versionadded:: 1.12.7
+        .. versionadded:: 1.13.0
 
         Same as :attr:`BaseObservation.timestep_protection_engaged_or` for the "ex" side.
 
     time_before_protection_trip: :class:`numpy.ndarray`, dtype:int
-        .. versionadded:: 1.12.7
+        .. versionadded:: 1.13.0
 
         For each powerline, the number of steps before a protection disconnects it if the currents stay above
         the thresholds of the protections currently engaged: the minimum of
@@ -227,18 +227,18 @@ class BaseObservation(GridObjects):
         they are engaged. Compare :attr:`BaseObservation.rho` with their thresholds instead.
 
     time_before_protection_trip_or: :class:`numpy.ndarray`, dtype:int
-        .. versionadded:: 1.12.7
+        .. versionadded:: 1.13.0
 
         Minimum, over the protections in service placed on the "or" side of each powerline, of
         :attr:`BaseObservation.protection_steps_before_trip` (``-1`` if none is engaged).
 
     time_before_protection_trip_ex: :class:`numpy.ndarray`, dtype:int
-        .. versionadded:: 1.12.7
+        .. versionadded:: 1.13.0
 
         Same as :attr:`BaseObservation.time_before_protection_trip_or` for the "ex" side.
 
     protection_steps_before_trip: :class:`numpy.ndarray`, dtype:int
-        .. versionadded:: 1.12.7
+        .. versionadded:: 1.13.0
 
         For each protection, the number of steps before it trips if its current stays above its threshold:
         ``delay + 1 - counter``. ``-1`` if it is not engaged or out of service, ``0`` if it should already
@@ -246,19 +246,19 @@ class BaseObservation(GridObjects):
         Not part of the vector representation.
 
     protection_counters: :class:`numpy.ndarray`, dtype:int
-        .. versionadded:: 1.12.7
+        .. versionadded:: 1.13.0
 
         For each overcurrent protection (see :func:`grid2op.Environment.BaseEnv.set_protections`), the number of
         consecutive steps it has been engaged (current on its side above its threshold). Its size is the number of
         protections of the environment, so it is not part of the vector representation of the observation.
 
     protection_line_id: :class:`numpy.ndarray`, dtype:int
-        .. versionadded:: 1.12.7
+        .. versionadded:: 1.13.0
 
         For each protection, the id of its powerline (static, read only).
 
     protection_side: :class:`numpy.ndarray`, dtype:str
-        .. versionadded:: 1.12.7
+        .. versionadded:: 1.13.0
 
         For each protection, ``"or"`` or ``"ex"``: the side of the powerline where it measures the current
         (static, read only).
@@ -683,7 +683,7 @@ class BaseObservation(GridObjects):
     #: thermal limit is part of the vector representation of the observation and of its gym spaces, which need
     #: finite values. It is far above the current a powerline can carry.
     #:
-    #: .. versionadded:: 1.12.7
+    #: .. versionadded:: 1.13.0
     UNPROTECTED_LINE_THERMAL_LIMIT = dt_float(1e6)
 
     attr_list_vect = None
@@ -772,7 +772,7 @@ class BaseObservation(GridObjects):
         "storage_p_detached",
         # soft_overflow_threshold
         "timestep_protection_engaged",
-        # protections (>= 1.12.7), not in the vector representation
+        # protections (>= 1.13.0), not in the vector representation
         "rho_or",
         "rho_ex",
         "timestep_protection_engaged_or",
@@ -4509,12 +4509,12 @@ class BaseObservation(GridObjects):
         """
         Return the thermal limit of the powergrid, given in Amps (A)
 
-        .. deprecated:: 1.12.7
+        .. deprecated:: 1.13.0
             It is the limit of the reference protection of each powerline (see
             :func:`grid2op.Environment.BaseEnv.get_thermal_limit`). With the legacy protections it is the thermal
             limit, as before.
 
-        .. versionchanged:: 1.12.7
+        .. versionchanged:: 1.13.0
             For a powerline without any protection (possible only with custom protections) it is
             :attr:`BaseObservation.UNPROTECTED_LINE_THERMAL_LIMIT`, a large finite value, whereas
             :func:`grid2op.Environment.BaseEnv.get_thermal_limit` gives ``inf``: the thermal limit is part of the
