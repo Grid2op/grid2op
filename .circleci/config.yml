@@ -462,14 +462,26 @@ jobs:
                         -o sonar-scanner.zip
                     unzip -q sonar-scanner.zip
                     # the linux-x64 distribution already embeds a JRE: no need to download one from the server
+                    # The JVMs see the host (dozens of CPUs, tens of GB) and not the limits of this container
+                    # (medium: 2 CPUs, 4 GB), so they size their heap and thread pools for the host and the
+                    # container runs out of memory. Cap them explicitly: SONAR_SCANNER_OPTS is the launcher JVM,
+                    # sonar.scanner.javaOpts the JVM running the analysis.
+                    export SONAR_SCANNER_OPTS="-Xmx512m -XX:ActiveProcessorCount=2"
                     ./sonar-scanner-8.1.0.6389-linux-x64/bin/sonar-scanner \
                         -Dsonar.token="$SONAR_TOKEN" \
                         -Dsonar.host.url=https://sonarcloud.io \
                         -Dsonar.scanner.skipJreProvisioning=true \
+                        -Dsonar.scanner.javaOpts="-Xmx2g -XX:ActiveProcessorCount=2" \
                         -Dsonar.organization=grid2op \
                         -Dsonar.projectKey=Grid2op_grid2op \
                         -Dsonar.python.coverage.reportPaths=/tmp/coverage.xml
-            
+
+            - run:
+                name: Out of memory kills of this container (if any)
+                when: always
+                command: |
+                    cat /sys/fs/cgroup/memory.events 2>/dev/null || cat /sys/fs/cgroup/memory/memory.oom_control 2>/dev/null || echo "memory cgroup statistics not available"
+
     install36:
         executor: python36
         resource_class: small
