@@ -293,6 +293,8 @@ class TestIssue778(unittest.TestCase):
         np.testing.assert_allclose(
             obs.actual_dispatch, baseline_obs.actual_dispatch, atol=1e-4
         )
+        np.testing.assert_array_equal(self.env._gen_uptime, baseline._gen_uptime)
+        np.testing.assert_array_equal(self.env._gen_downtime, baseline._gen_downtime)
         baseline.close()
 
     def test_late_rejection_without_load_cut_does_not_replay_dispatch(self):
@@ -730,6 +732,23 @@ class TestIssue778(unittest.TestCase):
         )
         round_trip = gym_space.from_gym(gym_action)
         self.assertEqual(round_trip.load_p_cut_target[load_id], 1.0)
+
+    def test_box_gym_load_cut(self):
+        try:
+            from grid2op.gym_compat import BoxGymActSpace, BoxGymObsSpace
+        except ImportError:
+            self.skipTest("Gym or Gymnasium is not installed")
+
+        action_space = BoxGymActSpace(self.env.action_space, attr_to_keep=["load_p_cut_target"])
+        values = np.zeros(self.env.n_load, dtype=np.float32)
+        load_id = int(np.argmax(self.obs.load_p))
+        values[load_id] = 1.0
+        action = action_space.from_gym(values)
+        self.assertEqual(action.load_p_cut_target[load_id], 1.0)
+        obs, _, done, info = self.env.step(action)
+        self.assertFalse(done, info["exception"])
+        obs_space = BoxGymObsSpace(self.env.observation_space, attr_to_keep=["load_p_cut"])
+        np.testing.assert_allclose(obs_space.to_gym(obs), obs.load_p_cut)
 
 
 if __name__ == "__main__":

@@ -3198,6 +3198,15 @@ class BaseEnv(GridObjects, RandomObject, ABC):
                 if not valid_disp or redisp_error is not None:
                     is_done = True
                     except_.append(redisp_error)
+                else:
+                    # The rollback restored the pre-step counters as well.
+                    # Advance them using the accepted no-op dispatch.
+                    commitment_error = self._handle_updown_times(
+                        gen_up_before, self._actual_dispatch
+                    )
+                    if commitment_error is not None:
+                        is_done = True
+                        except_.append(commitment_error)
         else:
             res_action = action
         return res_action, failed_redisp, is_illegal_reco, is_done
