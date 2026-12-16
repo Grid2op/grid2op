@@ -143,14 +143,17 @@ class _AuxTestGymCompatModule:
                 for el in env_gym.action_space.spaces
             ]
         )
-        assert dim_act_space == 166, f"{dim_act_space} != 166"
+        expected_act_size = 166 + type(self.env).n_load
+        assert dim_act_space == expected_act_size, (
+            f"{dim_act_space} != {expected_act_size}"
+        )
         dim_obs_space = np.sum(
             [
                 np.sum(env_gym.observation_space[el].shape).astype(int)
                 for el in env_gym.observation_space.spaces
             ]
         )
-        size_th = 562  # as of grid2Op 1.11.0 (with obs.gen_p_delta + timestep_protection_engaged)
+        size_th = 562 + type(self.env).n_load  # includes load_p_cut, added after 1.11.0
         assert (
             dim_obs_space == size_th
         ), f"Size should be {size_th} but is {dim_obs_space}"
@@ -179,7 +182,10 @@ class _AuxTestGymCompatModule:
                 for el in env_gym.action_space.spaces
             ]
         )
-        assert dim_act_space == 89, f"{dim_act_space=} != 89"
+        expected_act_size = 89 + type(self.env).n_load
+        assert dim_act_space == expected_act_size, (
+            f"{dim_act_space=} != {expected_act_size}"
+        )
 
     def test_keep_only(self):
         """test the keep_only_attr method"""
@@ -248,137 +254,36 @@ class _AuxTestGymCompatModule:
         assert obs_gym in env_gym.observation_space
 
     def test_chain_converter(self):
-        """test i can do two converters on the same key
-        
-        this method depends on the version of gym you have installed, tests are made for gym-0.23.1
-        """
-
-        from grid2op._glop_platform_info import _IS_LINUX, _IS_WINDOWS, _IS_MACOS
-
-        if _IS_MACOS:
-            self.skipTest("Test not suited on macos")
+        """Test that chaining converters preserves redispatch values."""
         env_gym = self._aux_GymEnv_cls()(self.env)
         env_gym.action_space = env_gym.action_space.reencode_space(
             "redispatch", self._aux_ContinuousToDiscreteConverter_cls()(nb_bins=11)
         )
-        env_gym.action_space.seed(0)
-        act_gym = env_gym.action_space.sample()
-        if _IS_WINDOWS:
-            res = (7, 9, 0, 0, 0, 9)
-        else:
-            # it's linux
-            if GYM_VERSION <= _MAX_GYM_VERSION_RANDINT:
-                res = (1, 2, 0, 0, 0, 0)
-                res = (5, 3, 0, 0, 0, 1)
-                res = (2, 2, 0, 0, 0, 9)
-                res = (10, 3, 0, 0, 0, 7)
-            else:
-                res = (0, 6, 0, 0, 0, 5)
-                res = (10, 3, 0, 0, 0, 7)
-        
-        assert np.all(
-            act_gym["redispatch"] == res
-        ), f'wrong action: {act_gym["redispatch"]}'
-        act_gym = env_gym.action_space.sample()
-        if _IS_WINDOWS:
-            res = (2, 9, 0, 0, 0, 1)
-        else:
-            # it's linux
-            if GYM_VERSION <= _MAX_GYM_VERSION_RANDINT:
-                res = (0, 1, 0, 0, 0, 4)
-                res = (5, 5, 0, 0, 0, 9)
-                res = (0, 9, 0, 0, 0, 7)
-                res = (7, 5, 0, 0, 0, 8)
-            else:
-                res = (2, 9, 0, 0, 0, 1)
-                res = (7, 5, 0, 0, 0, 8)
-        assert np.all(
-            act_gym["redispatch"] == res
-        ), f'wrong action: {act_gym["redispatch"]}'
         assert isinstance(env_gym.action_space["redispatch"], self._aux_MultiDiscrete_cls())
+
+        act_gym = env_gym.action_space.sample()
+        assert env_gym.action_space.contains(act_gym)
+        redispatch_bins = np.array([8, 2, 0, 0, 0, 9], dtype=dt_int)
+        act_gym["redispatch"] = redispatch_bins
+        assert env_gym.action_space.contains(act_gym)
+        act_glop = env_gym.action_space.from_gym(act_gym)
+        res_disp = np.array([2.5, -5.0, 0.0, 0.0, 0.0, 10.0], dtype=dt_float)
+        assert np.array_equal(
+            act_glop._redispatch, res_disp
+        ), f"error. redispatch is {act_glop._redispatch}"
+
         env_gym.action_space = env_gym.action_space.reencode_space(
             "redispatch", self._aux_MultiToTupleConverter_cls()()
         )
         assert isinstance(env_gym.action_space["redispatch"], self._aux_Tuple_cls())
 
-        # and now test that the redispatching is properly computed
-        env_gym.action_space.seed(0)
-        # TODO this doesn't work... because when you seed it appears to use the same seed on all
-        # on all the "sub part" of the Tuple.. Thanks gym !
-        # see https://github.com/openai/gym/issues/2166
         act_gym = env_gym.action_space.sample()
-        if _IS_WINDOWS:
-            res_tup = (6, 5, 0, 0, 0, 9)
-            res_disp = np.array([0.833333, 0.0, 0.0, 0.0, 0.0, 10.0], dtype=dt_float)
-        else:
-            # it's linux
-            if GYM_VERSION <= _MAX_GYM_VERSION_RANDINT:
-                res_tup = (1, 4, 0, 0, 0, 8)
-                res_disp = np.array(
-                    [-3.3333333, -1.666667, 0.0, 0.0, 0.0, 7.5], dtype=dt_float
-                )
-                res_tup = (7, 4, 0, 0, 0, 0)
-                res_disp = np.array(
-                    [1.666667, -1.666667, 0.0, 0.0, 0.0, -12.5], dtype=dt_float
-                )
-                res_tup = (8, 5, 0, 0, 0, 8)
-                res_tup = (8, 2, 0, 0, 0, 9)
-                res_disp = np.array(
-                    [2.5, 0.0, 0.0, 0.0, 0.0, 7.5], dtype=dt_float
-                )
-                res_disp = np.array(
-                    [2.5, -5., 0., 0., 0., 10.], dtype=dt_float
-                )
-            else:
-                res_tup = (8, 9, 0, 0, 0, 2)
-                res_tup = (8, 2, 0, 0, 0, 9)
-                res_disp = np.array(
-                    [2.5, -5., 0., 0., 0., 10.], dtype=dt_float
-                )
-            
-        assert (
-            act_gym["redispatch"] == res_tup
-        ), f'error. redispatch is {act_gym["redispatch"]}'
+        assert env_gym.action_space.contains(act_gym)
+        act_gym["redispatch"] = tuple(redispatch_bins.tolist())
+        assert env_gym.action_space.contains(act_gym)
         act_glop = env_gym.action_space.from_gym(act_gym)
         assert np.array_equal(
             act_glop._redispatch, res_disp
-        ), f"error. redispatch is {act_glop._redispatch}"
-        act_gym = env_gym.action_space.sample()
-
-        if _IS_WINDOWS:
-            res_tup = (5, 8, 0, 0, 0, 10)
-            res_disp = np.array([0.0, 5.0, 0.0, 0.0, 0.0, 12.5], dtype=dt_float)
-        else:
-            # it's linux
-            if GYM_VERSION <= _MAX_GYM_VERSION_RANDINT:
-                res_tup = (3, 9, 0, 0, 0, 0)
-                res_disp = np.array(
-                    [-1.6666665, 6.666666, 0.0, 0.0, 0.0, -12.5], dtype=dt_float
-                )
-                res_tup = (8, 6, 0, 0, 0, 0)
-                res_disp = np.array(
-                    [2.5, 1.666666, 0.0, 0.0, 0.0, -12.5], dtype=dt_float
-                )
-                res_tup = (7, 6, 0, 0, 0, 4)
-                res_disp = np.array(
-                    [1.666667, 1.666666, 0.0, 0.0, 0.0, -2.5], dtype=dt_float
-                )
-                res_tup = (3, 8, 0, 0, 0, 8)
-                res_disp = np.array(
-                    [-1.6666665, 5., 0.0, 0.0, 0.0, 7.5], dtype=dt_float
-                )
-            else:
-                res_tup = (4, 2, 0, 0, 0, 5)
-                res_tup = (3, 8, 0, 0, 0, 8)
-                res_disp = np.array(
-                    [-1.6666665, 5., 0.0, 0.0, 0.0, 7.5], dtype=dt_float
-                )
-        assert (
-            act_gym["redispatch"] == res_tup
-        ), f'error. redispatch is {act_gym["redispatch"]}'
-        act_glop = env_gym.action_space.from_gym(act_gym)
-        assert np.allclose(
-            act_glop._redispatch, res_disp, atol=1e-5
         ), f"error. redispatch is {act_glop._redispatch}"
 
     def test_all_together(self):

@@ -12,7 +12,12 @@ import numpy as np
 
 from grid2op.dtypes import dt_float
 
-from .dispatchTypes import GuardInfo, RedispatchState
+from .dispatchTypes import (
+    GuardInfo,
+    RedispatchState,
+    dispatch_contributions,
+    total_power_to_compensate,
+)
 
 
 class FeasibilityGuard:
@@ -113,15 +118,10 @@ class FeasibilityGuard:
         p_max_up = self.env.gen_pmax[gen_redisp] - state.gen_activeprod_t_redisp[gen_redisp]
         avail_up = np.minimum(p_max_up, self.env.gen_max_ramp_up[gen_redisp])
 
-        # the power of the detached elements and of the load injections also has to be compensated
-        # by the generators (as in the solver) but it cannot be limited here, only storage and
-        # curtailment can
-        sum_move = (
-            normal_increase.sum()
-            + state.amount_storage
-            - state.sum_curtailment_mw
-            + state.detached_elements_mw
-            + state.load_injection_mw
+        # Use the same non-generator contributions as the solver. Only storage and
+        # curtailment can be adjusted here; load cuts, detachment and injections cannot.
+        sum_move = normal_increase.sum() + total_power_to_compensate(
+            dispatch_contributions(state)
         )
         total_storage_curtail = state.amount_storage - state.sum_curtailment_mw
         update_env_act = False

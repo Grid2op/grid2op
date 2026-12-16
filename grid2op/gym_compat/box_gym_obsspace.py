@@ -310,6 +310,12 @@ class __AuxBoxGymObsSpace:
                 (ob_sp_cls.n_load,),
                 dt_float,
             ),
+            "load_p_cut": (
+                np.zeros(ob_sp_cls.n_load, dtype=dt_float),
+                np.full(ob_sp_cls.n_load, np.inf, dtype=dt_float),
+                (ob_sp_cls.n_load,),
+                dt_float,
+            ),
             "load_q": (
                 np.full(shape=(ob_sp_cls.n_load,), fill_value=-np.inf, dtype=dt_float),
                 np.full(shape=(ob_sp_cls.n_load,), fill_value=+np.inf, dtype=dt_float),

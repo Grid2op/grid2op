@@ -397,6 +397,18 @@ class _ObsEnv(BaseEnv):
         gen_v = obs._get_gen_v_for_forecasts()
         load_p = obs._get_load_p_for_forecasts()
         load_q = obs._get_load_q_for_forecasts()
+        # Keep track of which forecast entries really provide a new load
+        # setpoint. Missing entries retain the observation's previous value,
+        # which may still include a one-step cut and must be restored below.
+        self._load_p_forecast_mask = np.zeros(type(self).n_load, dtype=dt_bool)
+        self._load_q_forecast_mask = np.zeros(type(self).n_load, dtype=dt_bool)
+        for key, mask in (
+            ("load_p", self._load_p_forecast_mask),
+            ("load_q", self._load_q_forecast_mask),
+        ):
+            forecast_values = new_state_action._dict_inj.get(key)
+            if forecast_values is not None:
+                mask[:] = np.isfinite(forecast_values)
         dict_ = {
                 "set_line_status": set_status,
                 "set_bus": topo_vect,
@@ -432,8 +444,22 @@ class _ObsEnv(BaseEnv):
         """In this environment the injections are not in `_env_modification` but in
         `_backend_action_set` (they come from the forecasts), the consumption of the loads
         is read from there."""
-        return (1.0 * self._backend_action_set.load_p.values,
-                1.0 * self._backend_action_set.load_q.values)
+        previous_p_cut = self._dispatch_state.load_p_cut.copy()
+        previous_q_cut = self._dispatch_state.load_q_cut.copy()
+        new_load_p = 1.0 * self._backend_action_set.load_p.values
+        new_load_q = 1.0 * self._backend_action_set.load_q.values
+        restore_p = ~self._load_p_forecast_mask
+        restore_q = ~self._load_q_forecast_mask
+        new_load_p[restore_p] += previous_p_cut[restore_p]
+        new_load_q[restore_q] += previous_q_cut[restore_q]
+
+        self._load_p_cut_recovery_override_mask = restore_p & (previous_p_cut >= 1e-7)
+        self._load_q_cut_recovery_override_mask = restore_q & (np.abs(previous_q_cut) >= 1e-7)
+        self._load_p_cut_backend_override_mask = self._load_p_cut_recovery_override_mask.copy()
+        self._load_q_cut_backend_override_mask = self._load_q_cut_recovery_override_mask.copy()
+        self._dispatch_state.load_p_cut[:] = 0.0
+        self._dispatch_state.load_q_cut[:] = 0.0
+        return new_load_p, new_load_q
 
     def _get_loads_set_by_time_series(self):
         """

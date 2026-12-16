@@ -26,6 +26,7 @@
 .. _redispatch: ./action.html#grid2op.Action.BaseAction.redispatch
 .. _storage_p: ./action.html#grid2op.Action.BaseAction.storage_p
 .. _curtail: ./action.html#grid2op.Action.BaseAction.curtail
+.. _load_p_cut_target: ./action.html#grid2op.Action.BaseAction.load_p_cut_target
 .. _n_shunt: ./space.html#grid2op.Space.GridObjects.n_shunt
 .. _shunt_p: ./action.html#grid2op.Action.BaseAction.shunt_p
 .. _shunt_q: ./action.html#grid2op.Action.BaseAction.shunt_q
@@ -61,6 +62,7 @@ For now, the actions can act on:
   - redispatch some controllable generators (asking them to deviate their active production setpoint 
     from their initial setpoint - *ie* the setpoint they have in the environment)
   - curtail some renewable generators (asking them to produce less than what they could)
+  - reduce active load consumption in MW, with redispatch compensation
   
 More actions are added depdending on user requests. If you want grid2op to support another type of action, 
 it's often not difficult (the hardest part is to properly define *what* this new type of action consist and 
@@ -138,6 +140,7 @@ Name(s)                                                                         
 `redispatch`_                                                                    float      `n_gen`_
 `storage_p`_                                                                     float      `n_storage`_
 `curtail`_                                                                       float      `n_gen`_
+`load_p_cut_target`_                                                             float      `n_load`_
 `shunt_p`_ (*)                                                                   float      `n_shunt`_
 `shunt_q`_ (*)                                                                   float      `n_shunt`_
 `shunt_bus`_ (*)                                                                 int        `n_shunt`_
@@ -146,6 +149,13 @@ Name(s)                                                                         
 (*) The shunts can only be modified if the backend supports them and with an action type that allows it.
 For an agent, use :class:`ShuntAction` (that only allows to modify the shunts). :class:`CompleteAction`
 also allows it, but it is meant for the environment, not for agents.
+
+The `load_p_cut_target`_ action requests an active consumption reduction in MW for each load. The environment
+caps the reduction at the load's current positive active consumption, scales reactive consumption by the same
+factor to preserve the power factor, and includes the resulting reduction in redispatch constraints. The request
+applies for one step. It is available only when redispatch is supported and the selected action class authorizes
+`load_p_cut_target` (including :class:`PlayableAction`). It cannot target a load whose active or reactive power is
+also set by an absolute `injection: load_p` or `injection: load_q` value in the same action.
 
 All the attributes above are "properties", you don't have to use parenthesis to access them:
 

@@ -457,6 +457,7 @@ class BaseAction(GridObjects):
         "redispatch",
         "set_storage",
         "curtail",
+        "load_p_cut_target",  # partial load shedding request in MW
         "raise_alarm",
         "raise_alert",
         "detach_load",  # new in 1.11.0
@@ -478,6 +479,7 @@ class BaseAction(GridObjects):
         "_maintenance",
         "_storage_power",
         "_curtail",
+        "_load_p_cut_target",
         "_raise_alarm",
         "_raise_alert",
         "_detach_load",  # new in 1.11.0
@@ -500,6 +502,7 @@ class BaseAction(GridObjects):
         "_maintenance": "maintenance",
         "_storage_power": "set_storage",
         "_curtail": "curtail",
+        "_load_p_cut_target": "load_p_cut_target",
         "_raise_alarm": "raise_alarm",
         "_raise_alert": "raise_alert",
         "_shunt_p": "shunt",
@@ -592,6 +595,9 @@ class BaseAction(GridObjects):
         # curtailment of renewable energy
         self._private_curtail : Optional[np.ndarray] = None  # np.full(shape=cls.n_gen, fill_value=-1.0, dtype=dt_float)
 
+        # requested partial load shedding in MW
+        self._private_load_p_cut_target : Optional[np.ndarray] = None
+
         self._vectorized = None
         self._lines_impacted = None
         self._subs_impacted = None
@@ -647,6 +653,7 @@ class BaseAction(GridObjects):
         self._modif_redispatch = False
         self._modif_storage = False
         self._modif_curtailment = False
+        self._modif_load_p_cut_target = False
         self._modif_alarm = False
         self._modif_alert = False
         self._modif_detach_load = False
@@ -722,6 +729,13 @@ class BaseAction(GridObjects):
             cls = type(self)
             self._private_curtail = cls._build_attr("_curtail")
         return self._private_curtail
+
+    @property
+    def _load_p_cut_target(self) -> np.ndarray:
+        if self._private_load_p_cut_target is None:
+            cls = type(self)
+            self._private_load_p_cut_target = cls._build_attr("_load_p_cut_target")
+        return self._private_load_p_cut_target
     
     @property
     def _shunt_p(self) -> Optional[np.ndarray]:
@@ -810,6 +824,9 @@ class BaseAction(GridObjects):
 
             # curtailment of renewable energy
             "_curtail": np.full(shape=cls.n_gen, fill_value=-1.0, dtype=dt_float),
+
+            # requested partial load shedding in MW
+            "_load_p_cut_target": np.zeros(shape=cls.n_load, dtype=dt_float),
             
             "_shunt_p": None,
             "_shunt_q": None,
@@ -901,6 +918,7 @@ class BaseAction(GridObjects):
             "_modif_redispatch",
             "_modif_storage",
             "_modif_curtailment",
+            "_modif_load_p_cut_target",
             "_modif_alarm",
             "_modif_alert",
             "_modif_detach_load",
@@ -920,6 +938,7 @@ class BaseAction(GridObjects):
             "_private_redispatch",
             "_private_storage_power",
             "_private_curtail",
+            "_private_load_p_cut_target",
             "_private_raise_alarm",
             "_private_raise_alert",
         ]
@@ -1121,6 +1140,17 @@ class BaseAction(GridObjects):
             if not res["curtail"]:  # pragma: no cover
                 del res["curtail"]
 
+        if self._modif_load_p_cut_target:
+            if self._private_load_p_cut_target is None:  # pragma: no cover
+                raise InvalidAction("_modif_load_p_cut_target is True but _private_load_p_cut_target is None.")
+            res["load_p_cut_target"] = [
+                (str(cls.name_load[id_]), float(val))
+                for id_, val in enumerate(self._private_load_p_cut_target)
+                if val >= 1e-7
+            ]
+            if not res["load_p_cut_target"]:  # pragma: no cover
+                del res["load_p_cut_target"]
+
         # more advanced options
         if self._modif_inj:
             res["injection"] = {}
@@ -1270,6 +1300,14 @@ class BaseAction(GridObjects):
         if cls.glop_version == cls.BEFORE_COMPAT_VERSION:
             # oldest version: no storage and no curtailment available
             cls._aux_process_old_compat()
+
+        if glop_ver < version.parse("1.12.7.dev0"):
+            # Partial load shedding was added in 1.12.7.
+            cls.authorized_keys = copy.deepcopy(cls.authorized_keys)
+            cls.attr_list_vect = copy.deepcopy(cls.attr_list_vect)
+            cls.authorized_keys.discard("load_p_cut_target")
+            if "_load_p_cut_target" in cls.attr_list_vect:
+                cls.attr_list_vect.remove("_load_p_cut_target")
             
         if glop_ver < version.parse("1.6.0"):
             # this feature did not exist before.
@@ -1313,6 +1351,7 @@ class BaseAction(GridObjects):
         self._modif_redispatch = False
         self._modif_storage = False
         self._modif_curtailment = False
+        self._modif_load_p_cut_target = False
         self._modif_alarm = False
         self._modif_alert = False
         # detachment
@@ -1338,6 +1377,7 @@ class BaseAction(GridObjects):
             or self._modif_redispatch
             or self._modif_storage
             or self._modif_curtailment
+            or self._modif_load_p_cut_target
             or self._modif_alarm
             or self._modif_alert
             or self._modif_detach_load
@@ -1418,6 +1458,7 @@ class BaseAction(GridObjects):
         ).any()
         self._modif_storage = self._private_storage_power is not None and (np.abs(self._private_storage_power) >= 1e-7).any()
         self._modif_curtailment = self._private_curtail is not None and (np.abs(self._private_curtail + 1.0) >= 1e-7).any()
+        self._modif_load_p_cut_target = self._private_load_p_cut_target is not None and (self._private_load_p_cut_target >= 1e-7).any()
         self._modif_alarm = self._private_raise_alarm is not None and self._private_raise_alarm.any()
         self._modif_alert = self._private_raise_alert is not None and self._private_raise_alert.any()
         
@@ -1746,9 +1787,9 @@ class BaseAction(GridObjects):
 
         # for all the "regular" attribute (generic code)
         for modif_flag, attr_nm in zip(
-            ["_modif_set_status", "_modif_change_status", "_modif_curtailment", 
+            ["_modif_set_status", "_modif_change_status", "_modif_curtailment", "_modif_load_p_cut_target",
              "_modif_alarm", "_modif_alert", "_modif_set_bus", "_modif_change_bus", "_modif_redispatch"],
-            ["_set_line_status", "_switch_line_status", "_curtail", "_raise_alarm", "_raise_alert", 
+            ["_set_line_status", "_switch_line_status", "_curtail", "_load_p_cut_target", "_raise_alarm", "_raise_alert",
              "_set_topo_vect", "_change_bus_vect", "_redispatch"]
         ):
             if self._aux_vect_different(other, modif_flag, attr_nm):
@@ -2298,6 +2339,9 @@ class BaseAction(GridObjects):
         if self._private_curtail is not None:
             self._private_curtail[:] = -1.0
 
+        if self._private_load_p_cut_target is not None:
+            self._private_load_p_cut_target[:] = 0.0
+
         self._vectorized = None
         self._lines_impacted = None
         self._subs_impacted = None
@@ -2387,6 +2431,17 @@ class BaseAction(GridObjects):
                 # the curtailment of rhs, only when rhs acts
                 # on curtailment
                 self._curtail[ok_ind] = curtailment[ok_ind]
+
+    def _aux_iadd_load_p_cut_target(self, other):
+        if other._private_load_p_cut_target is None:
+            return
+        target = other._private_load_p_cut_target
+        ok_ind = np.isfinite(target) & (target >= 1e-7)
+        if ok_ind.any():
+            if "_load_p_cut_target" not in self.attr_list_set:
+                warnings.warn(type(self).ERR_ACTION_CUT.format("_load_p_cut_target"))
+            else:
+                self._load_p_cut_target[ok_ind] = target[ok_ind]
     
     def _aux_iadd_storage(self, other: "BaseAction"):
         if other._private_storage_power is None:
@@ -2413,6 +2468,7 @@ class BaseAction(GridObjects):
         self._modif_redispatch = self._modif_redispatch or other._modif_redispatch
         self._modif_storage = self._modif_storage or other._modif_storage
         self._modif_curtailment = self._modif_curtailment or other._modif_curtailment
+        self._modif_load_p_cut_target = self._modif_load_p_cut_target or other._modif_load_p_cut_target
         self._modif_alarm = self._modif_alarm or other._modif_alarm
         self._modif_alert = self._modif_alert or other._modif_alert
         self._modif_detach_load = self._modif_detach_load or other._modif_detach_load
@@ -2580,6 +2636,9 @@ class BaseAction(GridObjects):
         # curtailment
         self._aux_iadd_curtail(other)
 
+        # partial load shedding
+        self._aux_iadd_load_p_cut_target(other)
+
         # set and change status
         self._aux_iadd_set_change_status(other)
 
@@ -2601,6 +2660,7 @@ class BaseAction(GridObjects):
 
         # the modif flags
         self._aux_iadd_modif_flags(other)
+        self._reset_vect()
         return self
 
     def __add__(self, other)  -> "BaseAction":
@@ -3059,6 +3119,10 @@ class BaseAction(GridObjects):
                     warnings.warn("Ignored error on curtailment, because "
                                   "you are in a backward compatibility mode.")
 
+    def _digest_load_p_cut_target(self, dict_):
+        if "load_p_cut_target" in dict_:
+            self.load_p_cut_target = dict_["load_p_cut_target"]
+
     def _digest_alarm(self, dict_):
         """
         .. warning:: 
@@ -3337,6 +3401,7 @@ class BaseAction(GridObjects):
                 # support it
                 self._digest_storage(dict_)  # ADDED for battery
             self._digest_curtailment(dict_)  # ADDED for curtailment
+            self._digest_load_p_cut_target(dict_)
             self._digest_setbus(dict_)
             self._digest_change_bus(dict_)
             self._digest_set_status(dict_)
@@ -3668,6 +3733,9 @@ class BaseAction(GridObjects):
         # curtailment specific checks:
         self._is_curtailment_ambiguous()
 
+        # partial load-shedding specific checks
+        self._is_load_p_cut_target_ambiguous()
+
         # topological action
         if (
             self._modif_set_bus
@@ -3967,6 +4035,43 @@ class BaseAction(GridObjects):
             if (np.abs(self._private_curtail[~cls.gen_renewable] +1.0) >= 1e-7).any():
                 raise InvalidCurtailment(
                     "Trying to apply a curtailment on a non renewable generator"
+                )
+
+    def _is_load_p_cut_target_ambiguous(self):
+        """Check partial load-shedding values and conflicting load injections."""
+        cls = type(self)
+        target = self._private_load_p_cut_target
+        if target is None:
+            return
+        if target.shape[0] != cls.n_load:
+            raise AmbiguousAction(
+                "self._load_p_cut_target.shape[0] != self.n_load: wrong number of loads affected"
+            )
+        if (target < -1e-7).any():
+            raise AmbiguousAction("load_p_cut_target must be non-negative")
+        has_target = (target >= 1e-7).any()
+        if not has_target:
+            return
+        if not self._modif_load_p_cut_target:
+            raise AmbiguousAction(
+                "A load cut is set while the action is not marked as modifying it. "
+                "Use the load_p_cut_target property."
+            )
+        if "load_p_cut_target" not in cls.authorized_keys:
+            raise IllegalAction("This action type does not support partial load shedding")
+        if not cls.redispatching_unit_commitment_availble:
+            raise UnitCommitorRedispachingNotAvailable(
+                "Partial load shedding requires redispatching support."
+            )
+        for injection_key in ("load_p", "load_q"):
+            injected_load = self._dict_inj.get(injection_key)
+            if injected_load is None:
+                continue
+            conflict = np.isfinite(injected_load) & (target >= 1e-7)
+            if conflict.any():
+                raise AmbiguousAction(
+                    f"load_p_cut_target and an absolute {injection_key} injection "
+                    "cannot target the same load."
                 )
 
     def _ignore_topo_action_if_disconnection(self, sel_):
@@ -4398,6 +4503,17 @@ class BaseAction(GridObjects):
             curtailment["changed"] = True
             has_impact = True
 
+        if self._modif_load_p_cut_target:
+            inject_detail["changed"] = True
+            has_impact = True
+            for load_idx in range(cls.n_load):
+                amount = self._private_load_p_cut_target[load_idx]
+                if amount >= 1e-7:
+                    inject_detail["count"] += 1
+                    inject_detail["impacted"].append(
+                        {"set": "load_p_cut_target", "load_id": load_idx, "to": amount}
+                    )
+
         return {
             "has_impact": has_impact,
             "injection": inject_detail,
@@ -4511,7 +4627,7 @@ class BaseAction(GridObjects):
             res["nb_maintenance"] = self._private_maintenance.sum()
         
         
-    def as_dict(self) -> Dict[Literal["load_p", "load_q", "prod_p", "prod_v",
+    def as_dict(self) -> Dict[Literal["load_p", "load_q", "load_p_cut_target", "prod_p", "prod_v",
                                       "change_line_status", "set_line_status",
                                       "change_bus_vect", "set_bus_vect",
                                       "redispatch", "storage_power", "curtailment"],
@@ -4525,6 +4641,7 @@ class BaseAction(GridObjects):
 
           * `load_p`: if the action modifies the active loads.
           * `load_q`: if the action modifies the reactive loads.
+          * `load_p_cut_target`: requested active load reductions in MW, as `(load_id, MW)` pairs.
           * `prod_p`: if the action modifies the active productions of generators.
           * `prod_v`: if the action modifies the voltage setpoint of generators.
           * `set_line_status` if the action tries to **set** the status of some powerlines. If present, this is a
@@ -4584,6 +4701,13 @@ class BaseAction(GridObjects):
         for k in ["load_p", "prod_p", "load_q", "prod_v"]:
             if k in self._dict_inj:
                 res[k] = self._dict_inj[k].copy()
+
+        if self._modif_load_p_cut_target:
+            res["load_p_cut_target"] = [
+                (load_id, float(amount))
+                for load_id, amount in enumerate(self._private_load_p_cut_target)
+                if amount >= 1e-7
+            ]
 
         self._aux_as_dict_line_status(res)
         self._aux_as_dict_topo(res)
@@ -4651,7 +4775,11 @@ class BaseAction(GridObjects):
             Does it performs (explicitly) any action on renewable generator
 
         """
-        injection = "load_p" in self._dict_inj or "prod_p" in self._dict_inj
+        injection = (
+            "load_p" in self._dict_inj
+            or "prod_p" in self._dict_inj
+            or self._modif_load_p_cut_target
+        )
         voltage = "prod_v" in self._dict_inj
         if type(self).shunts_data_available:
             voltage = voltage or (self._private_shunt_p is not None and np.isfinite(self._private_shunt_p).any())
@@ -4680,6 +4808,11 @@ class BaseAction(GridObjects):
             res["new_p"] = self._dict_inj["load_p"][load_id]
         if "load_q" in self._dict_inj:
             res["new_q"] = self._dict_inj["load_q"][load_id]
+        res["load_p_cut_target"] = (
+            self._private_load_p_cut_target[load_id]
+            if self._private_load_p_cut_target is not None
+            else 0.0
+        )
         my_id = cls.load_pos_topo_vect[load_id]
         res["change_bus"] = self._private_change_bus_vect[my_id] if self._private_change_bus_vect is not None else False
         res["set_bus"] = self._private_set_topo_vect[my_id] if self._private_set_topo_vect is not None else 0
@@ -7133,6 +7266,48 @@ class BaseAction(GridObjects):
                 f"Impossible to perform curtailment with your input. "
                 f"Please consult the documentation. "
                 f'The error was:\n"{exc_}"'
+            ) from exc_
+
+    @property
+    def load_p_cut_target(self) -> np.ndarray:
+        """Requested active-load reduction for each load, in MW."""
+        res = self._load_p_cut_target.copy()
+        res.flags.writeable = False
+        return res
+
+    @load_p_cut_target.setter
+    def load_p_cut_target(self, values):
+        if "load_p_cut_target" not in self.authorized_keys:
+            raise IllegalAction(
+                "Impossible to perform partial load shedding with this action type."
+            )
+        if not self.redispatching_unit_commitment_availble:
+            raise IllegalAction(
+                "Impossible to perform partial load shedding because redispatching "
+                "is not available in this environment."
+            )
+
+        orig_ = self.load_p_cut_target
+        try:
+            self._aux_affect_object_float(
+                values,
+                "load power cut target",
+                self.n_load,
+                self.name_load,
+                np.arange(self.n_load),
+                self._private_load_p_cut_target,
+                _nm_ch_bk_key="loads",
+            )
+            if (self._load_p_cut_target < -1e-7).any():
+                raise ValueError("load_p_cut_target must be non-negative")
+            self._modif_load_p_cut_target = (self._load_p_cut_target >= 1e-7).any()
+            self._cached_is_not_ambiguous = False
+            self._reset_vect()
+        except Exception as exc_:
+            self._private_load_p_cut_target[:] = orig_
+            raise AmbiguousAction(
+                "Impossible to perform partial load shedding with your input. "
+                f"The error was: \"{exc_}\""
             ) from exc_
 
     def _aux_aux_convert_and_check_np_array(self, array_):

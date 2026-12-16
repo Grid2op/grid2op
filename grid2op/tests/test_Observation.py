@@ -352,6 +352,7 @@ class TestBasisObsBehaviour(unittest.TestCase):
                 3.9000000953674316,
                 9.399999618530273,
             ],
+            "load_p_cut": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
             "load_v": [
                 142.10000610351562,
                 142.10000610351562,
@@ -1054,7 +1055,10 @@ class TestBasisObsBehaviour(unittest.TestCase):
                 0,
             ]
         )
-        self.size_obs = 429 + 4 + 4 + 2 + 1 + 10 + 5 + 0 + 5 + 20 + 56
+        load_p_cut_idx = list(type(self.env.observation_space(self.env)).attr_list_vect).index("load_p_cut")
+        self.dtypes = np.insert(self.dtypes, load_p_cut_idx, np.dtype(dt_float))
+        self.shapes = np.insert(self.shapes, load_p_cut_idx, type(self.env).n_load)
+        self.size_obs = 429 + 4 + 4 + 2 + 1 + 10 + 5 + 0 + 5 + 20 + 56 + type(self.env).n_load
 
     def tearDown(self):
         self.env.close()
