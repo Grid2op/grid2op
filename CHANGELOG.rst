@@ -106,6 +106,12 @@ Native multi agents support:
 - add detachment
 - add change_bus / set_bus
 
+[1.13.1] - 2026-xx-yy
+-----------------------
+- [IMPROVED] a warning is issued when the environment describes storage units (`storage_units_charac.csv`)
+  that the backend did not find on the grid, instead of silently creating an environment without storage. It
+  says when the cause is a lightsim2grid version too old to read the storage units of a MATPOWER grid file.
+
 [1.13.0] - 2026-12-15
 -----------------------
 - [BREAKING] no protection acts on the initial state of the grid (the step performed by `env.reset`):

@@ -10,10 +10,12 @@ import copy
 import os
 import warnings
 import json
+from importlib.metadata import version as _distribution_version, PackageNotFoundError
 
 from abc import ABC, abstractmethod
 import numpy as np
 import pandas as pd
+from packaging import version
 from typing import Tuple, Optional, Any, Dict, Type, Union, TYPE_CHECKING
 
 
@@ -43,6 +45,37 @@ from grid2op.Exceptions import (
 )
 from grid2op.Space import GridObjects, ElTypeInfo, DEFAULT_N_BUSBAR_PER_SUB, DEFAULT_ALLOW_DETACHMENT
 from grid2op.Environment.protection.protection_solver import compute_engaged, cascade_iteration
+
+
+# grid files written in the MATPOWER format, which has no storage table of its own: lightsim2grid reads the
+# ``mpc.storage`` table PowerModels.jl adds to it only from this version on
+_MATPOWER_GRID_FILES = ("grid.m", "grid.mat")
+_LIGHTSIM2GRID_MATPOWER_STORAGE = (1, 3, 3)
+
+
+def _lightsim2grid_version() -> Optional[version.Version]:
+    """version of lightsim2grid, or ``None`` if it is not installed (it is never imported here)"""
+    try:
+        return version.parse(_distribution_version("lightsim2grid"))
+    except (PackageNotFoundError, version.InvalidVersion):
+        return None
+
+
+def _hint_storage_not_loaded(backend_cls: type, path: Union[os.PathLike, str]) -> str:
+    """explains why the storage units of the environment were not loaded, when the reason is known
+    (an empty string otherwise)"""
+    is_lightsim = any(el.__module__.split(".")[0] == "lightsim2grid" for el in backend_cls.__mro__)
+    if not is_lightsim:
+        return ""
+    if not any(os.path.exists(os.path.join(path, el)) for el in _MATPOWER_GRID_FILES):
+        return ""
+    ls_version = _lightsim2grid_version()
+    if ls_version is None or ls_version.release >= _LIGHTSIM2GRID_MATPOWER_STORAGE:
+        return ""
+    min_version = ".".join(str(el) for el in _LIGHTSIM2GRID_MATPOWER_STORAGE)
+    return (f" The grid of this environment is a MATPOWER file and lightsim2grid {ls_version} does not read the "
+            f"storage units (\"mpc.storage\" table) it contains: please upgrade lightsim2grid to version "
+            f"{min_version} or above.")
 
 
 # TODO method to get V and theta at each bus, could be in the same shape as check_kirchoff
@@ -1984,6 +2017,23 @@ class Backend(GridObjects, ABC):
             
         self.redispatching_unit_commitment_availble = True
 
+    def _warn_storage_data_ignored(self, path: Union[os.PathLike, str], name: str) -> None:
+        """warns when the environment describes storage units (in the file `name`) but the
+        backend loaded none from the grid file, otherwise the environment would silently have no storage unit"""
+        fullpath = os.path.join(path, name)
+        if not os.path.exists(fullpath):
+            return
+        try:
+            nb_described = pd.read_csv(fullpath).shape[0]
+        except Exception:
+            # this file is not used anyway when there is no storage unit
+            return
+        if nb_described == 0:
+            return
+        warnings.warn(f"The file \"{name}\" of this environment describes {nb_described} storage unit(s) but "
+                      f"the backend ({type(self).__name__}) did not find any on the grid: this environment "
+                      f"has no storage unit." + _hint_storage_not_loaded(type(self), path))
+
     def load_storage_data(self,
                           path : Union[os.PathLike, str],
                           name: Optional[str] ="storage_units_charac.csv") -> None:
@@ -2008,7 +2058,7 @@ class Backend(GridObjects, ABC):
         path: ``str``
             Location of the dataframe containing the storage unit data. This dataframe (csv, coma separated)
             should have at least the columns. It is mandatory to have it if there are storage units on the grid,
-            but it is ignored if not:
+            but it is ignored if not (with a warning if it describes some storage units nonetheless):
 
             - "name": identifying the name of the unit storage (should match the names in self.name_storage)
             - "type": one of "battery", "pumped_storage" representing the type of the unit storage
@@ -2045,6 +2095,7 @@ class Backend(GridObjects, ABC):
         if self.n_storage == 0:
             # set the "no battery state" if there are none
             type(self).set_no_storage()
+            self._warn_storage_data_ignored(path, name)
             return
 
         # for storage unit information
