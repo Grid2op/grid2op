@@ -130,6 +130,9 @@ Native multi agents support:
   `obs.thermal_limit` return the limits of the reference protections
 - [DEPRECATION] `Backend.get_thermal_limit`, `Backend.get_relative_flow` and `Backend.get_line_overflow` are no
   longer used by the environment
+- [FIXED] `GridStateFromFileWithForecasts.split_and_save` and `Multifolder.split_and_save` now
+  keep all forecast horizons for each exported time step. The saved chronics can be reloaded
+  with the same `h_forecast` setting.
 - [FIXED] issue #777: the change of the loads made by an action through its `"injection"` key (`load_p`)
   is now compensated by the dispatch (new `"load"` source in `grid2op.Environment.dispatch.dispatch_contributions`,
   computed by `grid2op.Environment.dispatch.LoadInjectionModule`). Before, the slack generator(s) silently

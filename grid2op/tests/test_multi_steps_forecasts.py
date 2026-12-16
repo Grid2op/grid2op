@@ -7,6 +7,7 @@
 # This file is part of Grid2Op, Grid2Op a testbed platform to model sequential decision making in power systems.
 
 import grid2op
+import tempfile
 import unittest
 import warnings
 import numpy as np
@@ -15,6 +16,7 @@ import os
 
 from grid2op.tests.helper_path_test import *
 from grid2op.Exceptions import NoForecastAvailable
+from grid2op.Chronics import GridStateFromFileWithForecasts
 from grid2op.Chronics import MultifolderWithCache
     
 import grid2op
@@ -44,6 +46,33 @@ class MultiStepsForcaTester(unittest.TestCase):
                                     time_step=12)
         assert (obs.load_p + 12. == tmp_o_12.load_p).all()
         
+    def test_split_and_save_preserves_forecast_horizons(self):
+        self.env.reset()
+        chronics = self.env.chronics_handler.real_data
+        with tempfile.TemporaryDirectory() as output:
+            chronics.split_and_save(
+                {"0": "2019-01-01 00:20"}, {"0": "2019-01-01 00:35"}, output
+            )
+            saved = GridStateFromFileWithForecasts(
+                os.path.join(output, "0"), h_forecast=range(5, 61, 5)
+            )
+            saved.initialize(
+                self.env.name_load,
+                self.env.name_gen,
+                self.env.name_line,
+                self.env.name_sub,
+            )
+            saved.check_validity(self.env.backend)
+            for _ in range(4):
+                _, data, *_ = saved.load_next()
+                forecasts = saved.forecasts()
+                self.assertEqual(len(forecasts), 12)
+                for step, (_, forecast) in enumerate(forecasts, start=1):
+                    np.testing.assert_allclose(
+                        forecast["injection"]["load_p"],
+                        data["injection"]["load_p"] + step,
+                    )
+
     def test_can_do(self):
         obs = self.env.reset()
         self.aux_test_for_consistent(obs)
