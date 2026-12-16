@@ -355,7 +355,8 @@ class Multifolder(GridValue):
         # take one at "random" among these
         selected = self.space_prng.choice(self._order, p=probabilities)
         id_sel = (self._order == selected).nonzero()[0]
-        self._prev_cache_id = selected - 1
+        # `selected` is a chronic id; `_prev_cache_id` is a position in `_order` (they differ after `set_filter`)
+        self._prev_cache_id = int(id_sel[0]) - 1
         return id_sel
     
     def reset(self):

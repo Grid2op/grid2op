@@ -164,6 +164,12 @@ class ObservationSpace(SerializableObservationSpace):
             del self._real_env_kwargs["observation_bk_class"]
         if "observation_bk_kwargs" in self._real_env_kwargs:
             del self._real_env_kwargs["observation_bk_kwargs"]
+
+        # the forecast env uses the same protections as `simulate` (the default ones are built from the forecast
+        # parameters, not from the parameters of the environment)
+        if self.obs_env is not None and self.obs_env.is_valid():
+            self._real_env_kwargs["protections"] = self.obs_env._get_custom_protections()
+            self._real_env_kwargs["protections_in_service"] = self.obs_env._get_protections_in_service()
         
     def _create_obs_env(self, env, observationClass):
         if self._ObsEnv_class is None:
@@ -224,7 +230,6 @@ class ObservationSpace(SerializableObservationSpace):
         self._backend_obs.assert_grid_correct()
         self._backend_obs.runpf()
         self._backend_obs.assert_grid_correct_after_powerflow()
-        self._backend_obs.set_thermal_limit(env.get_thermal_limit())
             
     def _create_backend_obs(self, env, observation_bk_class, observation_bk_kwargs, _local_dir_cls):
         _with_obs_env = True
@@ -401,11 +406,85 @@ class ObservationSpace(SerializableObservationSpace):
                                "function when you cannot simulate (because the "
                                "backend could not be copied)")
 
+    def _set_protections(self, config):
+        """
+        INTERNAL
+
+        .. warning:: /!\\\\ Internal, do not use unless you know what you are doing /!\\\\
+
+        Propagate the protection configuration of the environment to the "simulate" environment and
+        to the kwargs used to build the "forecast env" (``None`` means "built from the parameters").
+        """
+        if self.obs_env is not None and self.obs_env.is_valid():
+            self.obs_env._set_protection_config(config)
+        if self._real_env_kwargs:
+            # the dict can be shared with copies of this observation space
+            self._real_env_kwargs = dict(self._real_env_kwargs)
+            self._real_env_kwargs["protections"] = config.copy() if config is not None else None
+            # a custom configuration carries its own status, the default one starts with all in service
+            self._real_env_kwargs["protections_in_service"] = None
+
+    def _add_protections(self, added):
+        """
+        INTERNAL
+
+        .. warning:: /!\\\\ Internal, do not use unless you know what you are doing /!\\\\
+
+        Append some protections to the ones of the "simulate" environment and of the "forecast env". When these
+        are the default ones, they are built from the forecast parameters (not from the parameters of the
+        environment): the protections are added to them.
+        """
+        from grid2op.Environment.protection import legacy_from_parameters
+        if self.obs_env is not None and self.obs_env.is_valid():
+            self.obs_env._add_protection_config(added)
+        if self._real_env_kwargs:
+            if self.obs_env is not None and self.obs_env.is_valid():
+                # same protections as `simulate`
+                protections = self.obs_env._get_custom_protections()
+            else:
+                protections = self._real_env_kwargs.get("protections")
+                if protections is None:
+                    # default protections of the forecast env, built from the forecast parameters
+                    protections = legacy_from_parameters(
+                        self._simulate_parameters,
+                        self._real_env_kwargs["thermal_limit_a"],
+                        in_service=self._real_env_kwargs.get("protections_in_service"))
+                protections = protections.concatenate(added)
+            # the dict can be shared with copies of this observation space
+            self._real_env_kwargs = dict(self._real_env_kwargs)
+            self._real_env_kwargs["protections"] = protections
+            self._real_env_kwargs["protections_in_service"] = None
+
+    def _set_protection_in_service_mask(self, in_service):
+        """
+        INTERNAL
+
+        .. warning:: /!\\\\ Internal, do not use unless you know what you are doing /!\\\\
+
+        Propagate the operational status of the protections of the environment to the "simulate" environment
+        and to the kwargs used to build the "forecast env".
+        """
+        if self.obs_env is not None and self.obs_env.is_valid():
+            if self.obs_env._protection_config.n_prot == in_service.shape[0]:
+                self.obs_env._set_protection_in_service_mask(in_service)
+        if not self._real_env_kwargs:
+            return
+        protections = self._real_env_kwargs.get("protections")
+        if protections is None:
+            # default protections (built from the parameters): only their status is carried
+            # the dict can be shared with copies of this observation space
+            self._real_env_kwargs = dict(self._real_env_kwargs)
+            self._real_env_kwargs["protections_in_service"] = None if in_service.all() else in_service.copy()
+        elif protections.n_prot == in_service.shape[0]:
+            protections = protections.copy()
+            protections.in_service[:] = in_service
+            # the dict can be shared with copies of this observation space
+            self._real_env_kwargs = dict(self._real_env_kwargs)
+            self._real_env_kwargs["protections"] = protections
+
     def set_thermal_limit(self, thermal_limit_a):
         if self.obs_env is not None:
             self.obs_env.set_thermal_limit(thermal_limit_a)
-        if self._backend_obs is not None:
-            self._backend_obs.set_thermal_limit(thermal_limit_a)
         
     def reset_space(self):
         if self.with_forecast:

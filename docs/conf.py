@@ -22,8 +22,8 @@ copyright = 'Grid2Op a Series of LF Projects, LLC,\nFor website terms of use, tr
 author = 'Benjamin Donnot'
 
 # The full version, including alpha/beta/rc tags
-release = '1.12.6'
-version = '1.12'
+release = '1.13.0'
+version = '1.13'
 
 
 # -- General configuration ---------------------------------------------------

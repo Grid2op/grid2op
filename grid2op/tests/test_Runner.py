@@ -530,6 +530,7 @@ class TestRunner(HelperTests, unittest.TestCase):
             "1.12.1",
             "1.12.2",
             "1.12.3",
+            "1.13.0",
         ]
         curr_version = "test_version"
         assert (
