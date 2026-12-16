@@ -5056,11 +5056,22 @@ class BaseAction(GridObjects):
                 )
             el_id, new_bus = values
             try:
-                new_bus = int(new_bus)
+                converted_new_bus = int(new_bus)
             except Exception as exc_:
                 raise AmbiguousAction(
                     f'new_bus should be convertible to integer, you provided {type(new_bus)}'
                 ) from exc_
+            try:
+                is_whole_number = isinstance(new_bus, (str, bytes)) or bool(
+                    new_bus == converted_new_bus
+                )
+            except Exception:
+                is_whole_number = False
+            if not is_whole_number:
+                raise AmbiguousAction(
+                    f"new_bus should be a whole number, you provided {new_bus!r}"
+                )
+            new_bus = converted_new_bus
 
             if new_bus < min_val:
                 raise AmbiguousAction(
@@ -5120,11 +5131,24 @@ class BaseAction(GridObjects):
                 )
 
             try:
-                values = values.astype(dt_int)
+                converted_values = values.astype(dt_int)
             except Exception as exc_:
                 raise AmbiguousAction(
                     f'{name_el}_id should be convertible to integer. Error was : "{exc_}"'
                 ) from exc_
+            if values.dtype.kind in ("f", "c", "O"):
+                for value, converted_value in zip(values.flat, converted_values.flat):
+                    if isinstance(value, (str, bytes)):
+                        continue
+                    try:
+                        is_whole_number = bool(value == converted_value)
+                    except Exception:
+                        is_whole_number = False
+                    if not is_whole_number:
+                        raise AmbiguousAction(
+                            f"new_bus values should be whole numbers, found {value!r}"
+                        )
+            values = converted_values
             if (values < min_val).any():
                 raise AmbiguousAction(
                     f"new_bus should be between {min_val} and {max_val}, found a value < {min_val}"
