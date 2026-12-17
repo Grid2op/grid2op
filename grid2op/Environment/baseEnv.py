@@ -3186,6 +3186,15 @@ class BaseEnv(GridObjects, RandomObject, ABC):
         # of the system. So basically, when it's too high (higher than the ramp) it can
         # mess up the rest of the environment
         self._gen_activeprod_t_redisp[:] = new_p + self._actual_dispatch
+        if self._init_obs is None and (self.nb_time_step == 0 or self._called_from_reset):
+            # When chronics (e.g. ChangeNothing) do not specify prod_p at reset/init,
+            # new_p was computed from uninitialized or stale _gen_activeprod_t.
+            prod_p_set = np.zeros(cls.n_gen, dtype=dt_bool)
+            if "prod_p" in action._dict_inj:
+                prod_p_set |= np.isfinite(action._dict_inj["prod_p"])
+            if self._env_modification is not None and "prod_p" in self._env_modification._dict_inj:
+                prod_p_set |= np.isfinite(self._env_modification._dict_inj["prod_p"])
+            self._gen_activeprod_t_redisp[~prod_p_set] = self._gen_activeprod_t[~prod_p_set]
 
         # set the line status
         self._line_status[:] = self.backend.get_line_status()
@@ -3568,7 +3577,7 @@ class BaseEnv(GridObjects, RandomObject, ABC):
                 
                 # TODO storage: check the original action, even when replaced by do nothing is not modified
                 self._backend_action += self._env_modification
-                self._backend_action.set_redispatch(self._actual_dispatch)
+                self._backend_action.set_redispatch(self._actual_dispatch, base_prod_p=new_p)
                 self._backend_action.set_storage(self._storage_power)
 
                 # now get the new generator voltage setpoint

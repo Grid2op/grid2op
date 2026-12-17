@@ -108,6 +108,10 @@ Native multi agents support:
 
 [1.13.0] - 2026-12-15
 -----------------------
+- [FIXED] issue #815: redispatching with `chronics_class=ChangeNothing` (or any chronic that does not
+  set `prod_p`) now initializes `_BackendAction.prod_p` from the base generator setpoint before adding
+  `_actual_dispatch` (avoiding uninitialized memory) and initializes `_gen_activeprod_t_redisp`
+  properly on `env.reset()` / initialization so redispatching on the first step succeeds.
 - [BREAKING] no protection acts on the initial state of the grid (the step performed by `env.reset`):
   previously a powerline above `HARD_OVERFLOW_THRESHOLD` was disconnected in the observation returned by
   `env.reset`, now it is disconnected (if still above) at the first `env.step`

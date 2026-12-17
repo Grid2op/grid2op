@@ -674,12 +674,16 @@ class _BackendAction(GridObjects):
         #     self.shunt_q.all_changed()
         #     self.shunt_bus.all_changed()
 
-    def set_redispatch(self, new_redispatching):
+    def set_redispatch(self, new_redispatching, base_prod_p=None):
         """
         .. warning:: /!\\\\ Internal, do not use unless you know what you are doing /!\\\\
             
             This is called by the environment, do not alter.
         """
+        if base_prod_p is not None:
+            need_init = ~self.prod_p.changed & (np.abs(new_redispatching) >= 1e-7)
+            if np.any(need_init):
+                self.prod_p.values[need_init] = base_prod_p[need_init]
         self.prod_p.change_val(new_redispatching)
         
     def set_storage(self, new_storage):
