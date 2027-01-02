@@ -106,6 +106,11 @@ Native multi agents support:
 - add detachment
 - add change_bus / set_bus
 
+[1.13.1] - 2027-xx-xx
+-----------------------
+- [IMPROVED] documentation about the voltages: they are not checked by the environment, with an example of
+  a reward to take them into account (see issue https://github.com/Grid2op/grid2op/issues/679)
+
 [1.13.0] - 2026-12-15
 -----------------------
 - [BREAKING] no protection acts on the initial state of the grid (the step performed by `env.reset`):

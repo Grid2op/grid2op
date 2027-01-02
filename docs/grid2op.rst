@@ -200,7 +200,8 @@ More concretely a grid2op environment models "out of the box":
   the network, preventing you to do some topological actions.
 - voltage control: though it is not the main focus of the current platform, grid2op can model automatons that
   can take voltage corrective measures (in the near future we think of adding some protection monitoring
-  voltage violation too).
+  voltage violation too). As of writing, the voltages are not checked by the environment, see
+  :ref:`voltage-constraints`.
 - non violation of generator physical constraints: in real life, generator cannot produce too little nor too much
   (we speak about `gen_pmin` and `gen_pmax`) nor their production can vary too much between consecutive
   steps (this is called `gen_max_ramp_down` and `gen_max_ramp_up`)
