@@ -1014,6 +1014,10 @@ class SerializableActionSpace(SerializableSpace):
 
         The changes will be performed using the "change_bus" method. It excludes the "do nothing" action
 
+        Changing the busbar of some elements of a substation, or changing the busbar of all the other elements
+        of this substation, connects the same elements together (only the labels of the busbars differ): only one
+        of these two actions is returned.
+
         Parameters
         ----------
         action_space: :class:`ActionSpace`
@@ -1205,6 +1209,11 @@ class SerializableActionSpace(SerializableSpace):
           on a bus or a generator alone on a bus for example)
         - if `add_alone_line=False` (not the default) then there must be at least two elements in a 
           substation
+
+        Two topologies that only differ by the labels of the busbars connect the same elements together, and only
+        one of them is returned. For example, at a substation with 4 elements, `(1, 1, 2, 2)` and `(2, 2, 1, 1)`
+        both connect the first two elements together and the last two elements together: `(2, 2, 1, 1)` is never
+        returned (the first element of a substation is always on busbar 1).
           
         .. note::
             We try to make the result of this function as small as possible. This means that if at any
