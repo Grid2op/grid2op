@@ -11,7 +11,6 @@ from __future__ import annotations
 from typing import NamedTuple
 
 import numpy as np
-from scipy.optimize import LinearConstraint, minimize
 
 from grid2op.Exceptions import ImpossibleRedispatching
 
@@ -95,6 +94,9 @@ class DefaultRedispatchSolver(BaseRedispatchSolver):
         constraints: RedispatchConstraints,
         state: RedispatchState,
     ) -> RedispatchResult:
+        # scipy.optimize is slow to import: it is imported here and not when grid2op is imported
+        from scipy.optimize import LinearConstraint, minimize
+
         gen_participating, incr_in_chronics, failure = self._prepare_solver_inputs(
             constraints, state
         )
