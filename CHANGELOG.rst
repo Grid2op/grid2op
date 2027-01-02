@@ -106,6 +106,12 @@ Native multi agents support:
 - add detachment
 - add change_bus / set_bus
 
+[1.13.1] - 2027-xx-xx
+-----------------------
+- [IMPROVED] `import grid2op` is faster: `pandapower`, `numba` and `scipy.optimize` are not imported anymore when
+  grid2op is imported, but when they are needed, for example when `PandaPowerBackend` loads a grid
+  (see issue https://github.com/Grid2op/grid2op/issues/567)
+
 [1.13.0] - 2026-12-15
 -----------------------
 - [BREAKING] no protection acts on the initial state of the grid (the step performed by `env.reset`):

@@ -10,12 +10,13 @@ import os  # load the python os default module
 import sys  # laod the python sys default module
 import copy
 import warnings
+from importlib.util import find_spec
 
 import numpy as np
 import pandas as pd
 from typing import Optional, Union, Tuple
 
-import pandapower as pp
+# pandapower is slow to import: it is not imported here, but in the methods that use it
 import scipy
 # check that pandapower does not introduce some 
 from packaging import version
@@ -30,10 +31,10 @@ MIN_LS_VERSION_VM_PU = version.parse("0.6.0")
 PP_CREATE_BUS_BUG = version.parse("3.0.0")
 
 
-try:
-    import numba  # type: ignore # noqa: F401
+if find_spec("numba") is not None:
+    # numba is slow to import too: it is only checked that it is installed
     NUMBA_ = True
-except (ImportError, ModuleNotFoundError):
+else:
     NUMBA_ = False
     warnings.warn(
         "Numba cannot be loaded. You will gain possibly massive speed if installing it by "
@@ -366,6 +367,8 @@ class PandaPowerBackend(Backend):
         are set as "out of service" unless a topological action acts on these specific substations.
 
         """
+        import pandapower as pp
+
         self.can_handle_more_than_2_busbar()
         self.can_handle_detachment()
         full_path = self.make_complete_path(path, filename)
@@ -618,6 +621,8 @@ class PandaPowerBackend(Backend):
         
     def _aux_run_pf_init(self):
         """run a powerflow when the file is being loaded. This is called three times for each call to "load_grid" """
+        import pandapower as pp
+
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore")
             try:
@@ -1076,6 +1081,8 @@ class PandaPowerBackend(Backend):
         return res
 
     def _aux_runpf_pp(self, is_dc: bool):
+        import pandapower as pp
+
         with warnings.catch_warnings():
             # remove the warning if _grid non connex. And it that case load flow as not converged
             warnings.filterwarnings(
@@ -1206,6 +1213,8 @@ class PandaPowerBackend(Backend):
         self.storage_v[deact_storage] = 0.0
         self._grid.storage["in_service"].values[deact_storage] = False
         if not self._grid.converged:
+            import pandapower as pp
+
             raise pp.powerflow.LoadflowNotConverged("Divergence without specific reason (self._grid.converged is False)")
         self.div_exception = None
         
@@ -1228,6 +1237,8 @@ class PandaPowerBackend(Backend):
         buses has not changed between two calls, the previous results are re used. This speeds up the computation
         in case of "do nothing" action applied.
         """
+        import pandapower as pp
+
         try:
             # as pandapower does not modify the topology or the status of 
             # powerline, then we can compute the topology (and the line status)
@@ -1434,6 +1445,8 @@ class PandaPowerBackend(Backend):
         :param full_path:
         :return:
         """
+        import pandapower as pp
+
         pp.to_json(self._grid, full_path)
 
     def get_line_status(self) -> np.ndarray:
